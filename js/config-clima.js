@@ -366,22 +366,24 @@ async function salvarFormClima() {
     let vFVal = Math.round(clampVal(document.getElementById('cfgVf').value, 0, 1440, 2));
 
     // Travas de segurança, Sifão Térmico Pós-AC & HVAC
+    const hvacAtual = configClima.hvac || {};
     let tOffsetExtVal = Math.round(clampVal(document.getElementById('cfgTOffsetExt') ? document.getElementById('cfgTOffsetExt').value : -0.2, -5.0, 5.0, -0.2) * 10) / 10;
     let tCongelaVal = Math.round(clampVal(document.getElementById('cfgTCongela') ? document.getElementById('cfgTCongela').value : 15.0, 5.0, 25.0, 15.0) * 10) / 10;
     let tHistereseArVal = Math.round(clampVal(document.getElementById('cfgTHistereseAr') ? document.getElementById('cfgTHistereseAr').value : 1.0, 0.0, 5.0, 1.0) * 10) / 10;
     let tPosMetaVal = Math.round(clampVal(document.getElementById('cfgTPosMeta') ? document.getElementById('cfgTPosMeta').value : 5, 0, 60, 5));
     let tMaxRunVal = Math.round(clampVal(document.getElementById('cfgTMaxRun') ? document.getElementById('cfgTMaxRun').value : 45, 10, 180, 45));
     let tCorteLuzVal = Math.round(clampVal(document.getElementById('cfgTCorteLuz') ? document.getElementById('cfgTCorteLuz').value : 34.0, 25.0, 45.0, 34.0) * 10) / 10;
-    let tDeltaExtVal = 0.3;
-    let tDeltaSaidaVal = 0.1;
+    let tDeltaExtVal = Math.round(clampVal(hvacAtual.tDeltaExt !== undefined ? hvacAtual.tDeltaExt : 0.3, 0.1, 5.0, 0.3) * 10) / 10;
+    let tDeltaSaidaVal = Math.round(clampVal(hvacAtual.tDeltaSaida !== undefined ? hvacAtual.tDeltaSaida : 0.1, 0.0, 2.0, 0.1) * 10) / 10;
+    if (tDeltaSaidaVal > tDeltaExtVal) tDeltaSaidaVal = tDeltaExtVal;
     let tSifaoPosAcVal = Math.round(clampVal(document.getElementById('cfgTSifaoPosAc') ? document.getElementById('cfgTSifaoPosAc').value : 15, 0, 60, 15));
-    let tSifaoTempMinVal = 20.0;
-    let uGuardaCorteVal = 88.0;
-    let uRetornoAlvoVal = 1;
-    let uGuardaRetornoVal = uAlvoVal;
-    let tEvapPreVal = 0;
-    let tEvapAntVal = 0.3;
-    let tEvapCoolVal = 45;
+    let tSifaoTempMinVal = Math.round(clampVal(hvacAtual.tSifaoTempMin !== undefined ? hvacAtual.tSifaoTempMin : 20.0, 15.0, 30.0, 20.0) * 10) / 10;
+    let uGuardaCorteVal = Math.round(clampVal(hvacAtual.uGuardaCorte !== undefined ? hvacAtual.uGuardaCorte : 88.0, 80.0, 100.0, 88.0) * 10) / 10;
+    let uRetornoAlvoVal = (hvacAtual.uRetornoAlvo !== undefined && parseInt(hvacAtual.uRetornoAlvo, 10) === 0) ? 0 : 1;
+    let uGuardaRetornoVal = Math.round(clampVal(hvacAtual.uGuardaRetorno !== undefined ? hvacAtual.uGuardaRetorno : uAlvoVal, 80.0, 100.0, uAlvoVal) * 10) / 10;
+    let tEvapPreVal = 0; // Firmware mantém pré-resfriamento evaporativo desativado
+    let tEvapAntVal = Math.round(clampVal(hvacAtual.tEvapAnt !== undefined ? hvacAtual.tEvapAnt : 0.3, 0.0, 1.5, 0.3) * 10) / 10;
+    let tEvapCoolVal = Math.round(clampVal(hvacAtual.tEvapCool !== undefined ? hvacAtual.tEvapCool : 45, 10, 180, 45));
 
     // Atualiza os inputs na tela caso algum valor tenha sido corrigido pelo clamp
     document.getElementById('cfgTx').value = tXVal;
