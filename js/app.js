@@ -255,6 +255,7 @@ if (consultaAtual !== ultimaConsultaPainel) return;
         atualizarStatusProtocolos(ultimo);
         window.ultimoRegistroRecebido = ultimo;
         window.dadosTelemetriaAtuais = data;
+        if (typeof atualizarDiagnostico === 'function') atualizarDiagnostico(data);
         atualizarTimersProtocolo();
         calcularResumoAtividades(data);
 

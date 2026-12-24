@@ -164,6 +164,7 @@ async function fetchConfigClima() {
             let d = await r.json();
             if (d && d.config_clima && d.config_clima["1"]) {
                 configClima = d.config_clima;
+                if (typeof registrarConfigObservada === 'function') registrarConfigObservada(d.config_clima);
                 if (!configClima.hvac) configClima.hvac = {};
                 if (configClima.hvac.tOffsetExt === undefined) configClima.hvac.tOffsetExt = -0.2;
                 sincronizarOffsetExternoUi();
