@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v469 (Intervalo de descanso após desligamento do AC)
+//  Versão Atual: v470 (Sensor de referência selecionável para o AC)
 // ============================================================
 
-#define FW_VERSION 469
+#define FW_VERSION 470
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -47,6 +47,7 @@ const float TEMP_CRITICA = 32.0;    // Aumentado para evitar spam no calor de MS
 float tempCorteLuz = 34.0f;           // Desliga luz por segurança térmica extrema
 float tempMinCongelamento = 15.0f;    // Desliga ar condicionado por segurança anti-congelamento
 float tempHistereseAr = 1.0f;         // Queda abaixo da Temp. Máxima para desligar o AC (ex: liga 28.0°C, meta OFF < 27.0°C)
+bool arUsaSensorInterno = true;        // SHT30 interno; false seleciona DHT11 externo
 unsigned long tempoExtraRefrigeracaoMs = 5UL * 60UL * 1000UL; // 5 minutos pós-meta (0 = desliga imediato na meta)
 unsigned long maxRunContinuoArMs = 45UL * 60UL * 1000UL;      // Limite máximo contínuo (45 min)
 unsigned long intervaloMinimoCiclosArMs = 60UL * 60UL * 1000UL; // Descanso após desligar antes da próxima partida automática
@@ -828,6 +829,13 @@ void enviarNuvem(unsigned long agora) {
 
           if (cfg.containsKey("hvac")) {
             JsonObject h = cfg["hvac"];
+            if (h.containsKey("sensorAr")) {
+              const char* sensor = h["sensorAr"] | "";
+              if (strcmp(sensor, "interno") == 0 || strcmp(sensor, "externo") == 0) {
+                bool interno = strcmp(sensor, "interno") == 0;
+                if (arUsaSensorInterno != interno) { arUsaSensorInterno = interno; configAlterada = true; }
+              }
+            }
             if (h.containsKey("tOffsetExt")) {
               float toe = clampF(h["tOffsetExt"].as<float>(), -5.0f, 5.0f, -0.2f);
               toe = roundf(toe * 10.0f) / 10.0f;
@@ -904,6 +912,7 @@ void enviarNuvem(unsigned long agora) {
             prefs.putFloat("tOffsetExt", tempExtOffset);
             prefs.putFloat("tCongela", tempMinCongelamento);
             prefs.putFloat("tHisterAr", tempHistereseAr);
+            prefs.putBool("acIntSens", arUsaSensorInterno);
             prefs.putUInt("tPosMeta", (uint32_t)(tempoExtraRefrigeracaoMs / 60000UL));
             prefs.putUInt("tMaxRun", (uint32_t)(maxRunContinuoArMs / 60000UL));
             prefs.putUInt("tIntAC", (uint32_t)(intervaloMinimoCiclosArMs / 60000UL));
@@ -1612,8 +1621,13 @@ void executarMotor(unsigned long agora) {
       }
     }
   }
-  float tempRefAr = sensorExtOk ? temperaturaExternaCorrigida() : tempInt;
-  if (corteCongelaAtivo) {
+  bool sensorArOk = arUsaSensorInterno ? sensorIntOk : sensorExtOk;
+  float tempRefAr = arUsaSensorInterno ? tempInt : temperaturaExternaCorrigida();
+  if (!sensorArOk && modoAr == AR_AUTO) {
+    modoRefrigeracaoAtivo = false;
+    tempoAlvoAtingido = 0;
+    tempoMetaPreBootMs = 0;
+  } else if (corteCongelaAtivo) {
     // Encerra completamente o ciclo automático para não religar cedo após AC_MIN_REST_MS
     modoRefrigeracaoAtivo = false;
     tempoAlvoAtingido = 0;
@@ -2207,6 +2221,7 @@ void setup() {
   tempExtOffset = roundf(constrain(prefs.getFloat("tOffsetExt", -0.2f), -5.0f, 5.0f) * 10.0f) / 10.0f;
   tempMinCongelamento = prefs.getFloat("tCongela", 15.0f);
   tempHistereseAr = prefs.getFloat("tHisterAr", 1.0f);
+  arUsaSensorInterno = prefs.getBool("acIntSens", true);
   tempoExtraRefrigeracaoMs = (unsigned long)prefs.getUInt("tPosMeta", 5) * 60000UL;
   maxRunContinuoArMs = (unsigned long)prefs.getUInt("tMaxRun", 45) * 60000UL;
   intervaloMinimoCiclosArMs = (unsigned long)max((uint32_t)0, min((uint32_t)180, prefs.getUInt("tIntAC", 60))) * 60000UL;
@@ -2570,12 +2585,12 @@ void loop() {
         releArCond = true;
       } else if (modoAr == AR_FORCADA_OFF || faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM) {
         releArCond = false;
-      } else if (sensorExtOk) {
+      } else if (arUsaSensorInterno ? sensorIntOk : sensorExtOk) {
         PerfilClimatico pfAr = obterPerfil(faseAtual);
         float metaDesligaExt = max(tempMinCongelamento + 0.2f, pfAr.tempMax - tempHistereseAr);
-        float tempExtControle = temperaturaExternaCorrigida();
-        if (tempExtControle >= pfAr.tempMax) releArCond = true;
-        else if (tempExtControle <= metaDesligaExt) releArCond = false;
+        float tempControleAr = arUsaSensorInterno ? tempInt : temperaturaExternaCorrigida();
+        if (tempControleAr >= pfAr.tempMax) releArCond = true;
+        else if (tempControleAr <= metaDesligaExt) releArCond = false;
       } else {
         releArCond = false;
       }

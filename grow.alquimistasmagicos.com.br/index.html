@@ -656,6 +656,14 @@
                                         </div>
                                     </div>
 
+                                    <div class="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
+                                        <label for="cfgSensorAr" class="text-xs text-cyan-200 font-semibold">Sensor de referência do ar-condicionado</label>
+                                        <select id="cfgSensorAr" class="w-full mt-2 bg-slate-950 text-cyan-200 border border-slate-700 rounded-lg p-2.5">
+                                            <option value="interno">Interno da estufa — SHT30</option>
+                                            <option value="externo">Externo da sala — DHT11</option>
+                                        </select>
+                                        <p class="text-[11px] text-slate-400 mt-2">Define a leitura usada para ligar e desligar no automático. Se o sensor escolhido falhar, o automático interrompe a refrigeração.</p>
+                                    </div>
                                     <div class="sensor-offset-card rounded-xl border border-violet-400/20 bg-violet-400/5 p-4 flex items-center justify-between gap-3">
                                         <div>
                                             <label for="cfgTOffsetExt" class="text-xs text-violet-200 font-semibold">Correção do sensor externo</label>

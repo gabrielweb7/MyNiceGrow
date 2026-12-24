@@ -274,6 +274,7 @@ function carregarFormClima() {
 
     // Carrega os limites de climatização e as proteções do AC
     const hv = configClima.hvac || {};
+    if (document.getElementById('cfgSensorAr')) document.getElementById('cfgSensorAr').value = hv.sensorAr === 'externo' ? 'externo' : 'interno';
     if (document.getElementById('cfgTOffsetExt')) document.getElementById('cfgTOffsetExt').value = hv.tOffsetExt !== undefined ? hv.tOffsetExt : -0.2;
     sincronizarOffsetExternoUi();
     if (document.getElementById('cfgTCongela')) document.getElementById('cfgTCongela').value = hv.tCongela !== undefined ? hv.tCongela : 15.0;
@@ -309,6 +310,7 @@ async function salvarFormClima() {
 
     // Travas de segurança e HVAC
     const hvacAtual = configClima.hvac || {};
+    const sensorArVal = document.getElementById('cfgSensorAr')?.value === 'externo' ? 'externo' : 'interno';
     let tOffsetExtVal = Math.round(clampVal(document.getElementById('cfgTOffsetExt') ? document.getElementById('cfgTOffsetExt').value : -0.2, -5.0, 5.0, -0.2) * 10) / 10;
     let tCongelaVal = Math.round(clampVal(document.getElementById('cfgTCongela') ? document.getElementById('cfgTCongela').value : 15.0, 5.0, 25.0, 15.0) * 10) / 10;
     let tHistereseArVal = Math.round(clampVal(document.getElementById('cfgTHistereseAr') ? document.getElementById('cfgTHistereseAr').value : 1.0, 0.0, 5.0, 1.0) * 10) / 10;
@@ -355,6 +357,7 @@ async function salvarFormClima() {
     configClima[f].vU = document.getElementById('cfgVu').checked ? 1 : 0;
 
     configClima.hvac = {
+        sensorAr: sensorArVal,
         tOffsetExt: tOffsetExtVal,
         tCongela: tCongelaVal,
         tHistereseAr: tHistereseArVal,
