@@ -737,7 +737,7 @@ function calcularProjecaoTermica({
         if (simAproveitandoFrio && simInjecaoTermoOk && simGuardaUmidOk) simSifaoPendente = true;
         // Envelhece a etapa antes de desenhá-la: a primeira amostra futura representa
         // o minuto seguinte, evitando estender pulsos em um minuto no preview.
-        if (!(simEtapaCiclo === CICLO_FANTASMA_EXAUST && simArOn)) {
+        {
             simEtapaIdadeMin += subDtMin;
             const duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? cicloVentoOnMin
@@ -756,14 +756,14 @@ function calcularProjecaoTermica({
             const duracaoAtual = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? cicloVentoOnMin
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
-            if (simEtapaCiclo === CICLO_FANTASMA_EXAUST && simArOn) break;
+
             if (duracaoAtual > 0 || (simEtapaCiclo === CICLO_FANTASMA_EXAUST && simSifaoPendente)) break;
             simEtapaCiclo = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? CICLO_FANTASIA_PAUSA
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? CICLO_FANTASMA_EXAUST : CICLO_FANTASMA_VENTO);
             simEtapaIdadeMin = Math.max(0, (t - simInicioEtapaTs) / 60000);
         }
-        const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && !simArOn && (cicloExaustMin > 0 || simSifaoPendente);
+        const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && (cicloExaustMin > 0 || simSifaoPendente);
         if (isFaeProgOn && simFaeStartTs < 0) simFaeStartTs = t;
         const isSifaoExaustOn = isFaeProgOn && simSifaoPendente;
         const isEvapExaustOn = false; // Pré-resfriamento evaporativo usa apenas vento interno e névoa fresca

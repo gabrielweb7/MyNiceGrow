@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v467 (Configuração sem comutação e intervalo AC persistente)
+//  Versão Atual: v468 (Ciclo programado independente do AC)
 // ============================================================
 
-#define FW_VERSION 467
+#define FW_VERSION 468
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -1839,7 +1839,7 @@ void executarMotor(unsigned long agora) {
   // conjunto. Alterar a configuração afeta a duração restante da etapa atual.
   EtapaCicloVentilacao etapaAntes = cicloVentilacao.etapa;
   bool ventoSequenciado = false, umidSequenciada = false, exaustSequenciado = false;
-  executarCicloVentilacao(agora, faseAtual, pf, acOperando, pedidoSifao, exaustorComVento[(int)faseAtual],
+  executarCicloVentilacao(agora, faseAtual, pf, false, pedidoSifao, exaustorComVento[(int)faseAtual],
                           ventoSequenciado, umidSequenciada, exaustSequenciado);
   releVentoInt = ventoSequenciado;
   releUmidific = umidSequenciada;
