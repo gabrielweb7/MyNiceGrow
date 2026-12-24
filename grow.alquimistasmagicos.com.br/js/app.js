@@ -33,7 +33,10 @@ function atualizarIdadeTelemetria() {
 
 setInterval(atualizarIdadeTelemetria, 15000);
 
+let ultimaConsultaPainel = 0;
+
 async function carregarDados(limit, forcarCompleto = false) {
+const consultaAtual = ++ultimaConsultaPainel;
 try {
 const agoraReq = Date.now();
 const temHistorico = Array.isArray(window.dadosTelemetriaAtuais) && window.dadosTelemetriaAtuais.length > 5;
@@ -53,10 +56,12 @@ if (precisaFw) {
 }
 
 const [resDados, resFw] = await Promise.all(promises);
+if (consultaAtual !== ultimaConsultaPainel) return;
 
         if (!resDados.ok) throw new Error('HTTP telemetria: ' + resDados.status);
         if (resFw && resFw.ok) {
             const fwData = await resFw.json().catch(() => ({}));
+            if (consultaAtual !== ultimaConsultaPainel) return;
             window.fwPlaca = fwData.placa || '0';
             window.fwNuvem = fwData.nuvem || '0';
             window.fwError = fwData.error || '0';
@@ -79,6 +84,8 @@ const [resDados, resFw] = await Promise.all(promises);
         }
 
         const rawData = await resDados.json();
+        if (consultaAtual !== ultimaConsultaPainel) return;
+        if (!Array.isArray(rawData)) throw new Error('Formato inesperado da telemetria');
 
         if (!rawData || rawData.length === 0) {
             document.getElementById('statusText').textContent = 'Sem dados';
@@ -408,6 +415,7 @@ const tEnd = proj.tEnd;
         }
 
     } catch (err) {
+        if (consultaAtual !== ultimaConsultaPainel) return;
         console.error("Erro ao carregar dados:", err);
         document.getElementById('statusText').textContent = 'Erro';
         document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-red-500 pulse-dot';
