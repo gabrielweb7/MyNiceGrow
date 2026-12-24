@@ -739,7 +739,7 @@ function calcularProjecaoTermica({
         // o minuto seguinte, evitando estender pulsos em um minuto no preview.
         {
             simEtapaIdadeMin += subDtMin;
-            const duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
+            let duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? cicloVentoOnMin
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
             if (simEtapaCiclo === CICLO_FANTASMA_EXAUST && duracaoEtapaMin === 0 && simSifaoPendente) duracaoEtapaMin = 1;

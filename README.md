@@ -8,7 +8,7 @@
 [![Database](https://img.shields.io/badge/Database-MySQL-orange?style=for-the-badge&logo=mysql)](https://www.mysql.com/)
 [![Deploy](https://img.shields.io/badge/Deploy-Dual--Bank%20OTA%20%2B%20Instant%20Rollback-emerald?style=for-the-badge&logo=git)](https://github.com/)
 
-Um ecossistema IoT autônomo, robusto e de nível profissional projetado especificamente para **micologia de precisão e controle ambiental de cultivo protegido** (especialmente fungos como *Psilocybe cubensis*, shimeji, cogumelos medicinais e comestíveis).
+Um ecossistema IoT autônomo para **controle ambiental de cultivo protegido de cogumelos comestíveis**, como o shimeji.
 
 O sistema suporta tanto a arquitetura **ESP32-C3 (RISC-V 32-bit - placa ativa padrão)** quanto **ESP32-S3 (Xtensa Dual-Core)**, leitura com sensor industrial de precisão **SHT30 via I2C**, sensor de referência externa **DHT11**, controle de **5 relés atuadores** (Iluminação, Umidificador, Vento Interno, Exaustor FAE e Ar Condicionado HVAC com proteção de compressor), memória não-volátil anti-apagão (NVS Flash), datalogger offline em LittleFS, máquina de estados não-bloqueante, atualização remota **Over-The-Air (OTA) Dual-Bank com auto-recuperação (Anti-Brick)** e um **Dashboard Web SPA em tempo real**.
 

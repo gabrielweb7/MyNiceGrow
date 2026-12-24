@@ -159,7 +159,7 @@ let configClima = {
 
 async function fetchConfigClima() {
     try {
-        let r = await fetch('api/index.php?get_config=1&nocache=' + Date.now());
+        let r = await fetchComTimeout('api/index.php?get_config=1&nocache=' + Date.now(), {}, 8000);
         if (r.ok) {
             let d = await r.json();
             if (d && d.config_clima && d.config_clima["1"]) {
@@ -379,7 +379,7 @@ async function salvarFormClima() {
     btns.forEach(b => { if (b.el) b.el.textContent = "Gravando no Banco e Placa..."; });
     if (await enviarComando({ config: JSON.stringify(configClima) })) {
         sincronizarOffsetExternoUi();
-        btns.forEach(b => { if (b.el) b.el.textContent = "✅ Salvo no Banco e Placa!"; });
+        btns.forEach(b => { if (b.el) b.el.textContent = "✅ Enviado ao servidor"; });
         
         // Recarrega do banco e atualiza gráficos/simulador imediatamente
         setTimeout(async () => {

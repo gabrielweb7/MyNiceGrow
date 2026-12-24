@@ -2,6 +2,28 @@
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL E CICLO DE VIDA
 // ========================================================
 
+// Atualiza a idade mesmo quando uma consulta falha ou o navegador fica sem rede.
+function atualizarIdadeTelemetria() {
+    const registro = window.ultimoRegistroRecebido;
+    const texto = document.getElementById('valUltimaAtt');
+    if (!texto || !registro) return;
+    const ts = Number(registro.unix_ts) * 1000;
+    if (!Number.isFinite(ts) || ts <= 0) {
+        texto.textContent = 'Horário da leitura indisponível';
+        return;
+    }
+    const idade = Math.floor((Date.now() - ts) / 1000);
+    if (idade < -60) {
+        texto.textContent = 'Horário da leitura divergente';
+        return;
+    }
+    const minutos = Math.floor(Math.max(0, idade) / 60);
+    texto.textContent = minutos < 1 ? 'Leitura há menos de 1 min' : `Leitura há ${minutos} min`;
+    texto.classList.toggle('text-rose-400', minutos > 3);
+}
+
+setInterval(atualizarIdadeTelemetria, 15000);
+
 async function carregarDados(limit, forcarCompleto = false) {
 try {
 const agoraReq = Date.now();
@@ -23,8 +45,9 @@ if (precisaFw) {
 
 const [resDados, resFw] = await Promise.all(promises);
 
+        if (!resDados.ok) throw new Error('HTTP telemetria: ' + resDados.status);
         if (resFw && resFw.ok) {
-            const fwData = await resFw.json();
+            const fwData = await resFw.json().catch(() => ({}));
             window.fwPlaca = fwData.placa || '0';
             window.fwNuvem = fwData.nuvem || '0';
             window.fwError = fwData.error || '0';
@@ -80,7 +103,7 @@ const [resDados, resFw] = await Promise.all(promises);
         let diffMinutos = Math.max(0, Math.round((Date.now() - tsAbsoluto) / 60000));
         document.getElementById('valUltimaAtt').textContent = (diffMinutos === 0 ? 'Agora mesmo' : 'Atualizado há ' + diffMinutos + ' min');
 
-        if (diffMinutos <= 3) {
+        if (Number.isFinite(tsAbsoluto) && tsAbsoluto <= Date.now() + 60000 && diffMinutos <= 3) {
             document.getElementById('statusText').textContent = 'Online';
             document.getElementById('statusText').className = 'text-slate-300 font-semibold';
             document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot';
@@ -107,6 +130,7 @@ const [resDados, resFw] = await Promise.all(promises);
         
         // Aplica paleta dinâmica nos cards
         window.ultimoRegistroRecebido = ultimo;
+        atualizarIdadeTelemetria();
         atualizarCoresDinamicas(ti, ui, Number.isFinite(teCorrigida) ? teCorrigida : te, ultimo.fase);
         checarAlertasCriticos(ultimo, diffMinutos);
         
@@ -224,7 +248,6 @@ const [resDados, resFw] = await Promise.all(promises);
         if (window.ultimoCacheGrafico === chaveDados) {
             return;
         }
-        window.ultimoCacheGrafico = chaveDados;
 
         // Calcula tempo total ativo de cada relé respeitando o filtro ativo (24h ou 7 Dias)
         calcularTempoReles(data);
@@ -372,6 +395,7 @@ const tEnd = proj.tEnd;
             if (lastHoverIdx >= 0 && isTouchDevice()) {
                 atualizarInspetorGrafico(lastHoverIdx);
             }
+            window.ultimoCacheGrafico = chaveDados;
         }
 
     } catch (err) {
@@ -408,6 +432,7 @@ document.addEventListener('visibilitychange', () => {
 function initCosmicNetwork() {
     const canvas = document.getElementById('canvasCosmic');
     if (!canvas) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { canvas.hidden = true; return; }
     const ctx = canvas.getContext('2d');
     let w = canvas.width = window.innerWidth;
     let h = canvas.height = window.innerHeight;
