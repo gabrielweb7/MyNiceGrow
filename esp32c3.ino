@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v468 (Ciclo programado independente do AC)
+//  Versão Atual: v469 (Intervalo de descanso após desligamento do AC)
 // ============================================================
 
-#define FW_VERSION 468
+#define FW_VERSION 469
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -1272,8 +1272,8 @@ void aplicarReles() {
     bool podeComutarAr = false;
     if (releArCond) {
       // Quer LIGAR compressor: respeita o intervalo configurado desde o último desligamento.
-      unsigned long refDescansoAr = (compressorUltimaPartida == 0) ? bootTime : compressorUltimaPartida;
-      unsigned long descansoMinimoAtual = compressorPartidaRestaurada ? max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs) : AC_MIN_REST_MS;
+      unsigned long refDescansoAr = compressorDesligamentoRestaurado ? compressorUltimoDesligamento : bootTime;
+      unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
       if (agora - refDescansoAr >= descansoMinimoAtual || (modoAr == AR_FORCADA_ON && !corteCongelaHisterese)) {
         podeComutarAr = true;
       } else {
@@ -1297,25 +1297,25 @@ void aplicarReles() {
       lastReleArCond = releArCond;
       lastSwitchArCond = agora;
       if (lastReleArCond) {
+        acOffTsPendenteBoot = 0;
         compressorUltimaPartida = agora;
         compressorPartidaRestaurada = true;
         time_t rtcOnSec = 0;
         time(&rtcOnSec);
-        if (rtcOnSec > 1700000000) {
-          prefs.begin("grow", false);
-          prefs.putUInt("ac_on_ts", (uint32_t)rtcOnSec);
-          prefs.end();
-        }
+        prefs.begin("grow", false);
+        prefs.putUInt("ac_off_ts", 0);
+        prefs.putUInt("ac_on_ts", rtcOnSec > 1700000000 ? (uint32_t)rtcOnSec : 0);
+        prefs.end();
       } else {
+        acOnTsPendenteBoot = 0;
         compressorUltimoDesligamento = agora;
         compressorDesligamentoRestaurado = true;
         time_t rtcOffSec = 0;
         time(&rtcOffSec);
-        if (rtcOffSec > 1700000000) {
-          prefs.begin("grow", false);
-          prefs.putUInt("ac_off_ts", (uint32_t)rtcOffSec);
-          prefs.end();
-        }
+        prefs.begin("grow", false);
+        prefs.putUInt("ac_on_ts", 0);
+        prefs.putUInt("ac_off_ts", rtcOffSec > 1700000000 ? (uint32_t)rtcOffSec : 0);
+        prefs.end();
       }
       digitalWrite(PIN_RELE_AR_COND, lastReleArCond ? RELE_AR_NIVEL_LIGADO : RELE_AR_NIVEL_DESLIGADO);
       prefs.begin("grow", false);
@@ -1401,19 +1401,14 @@ void executarMotor(unsigned long agora) {
     uint32_t acOffTsSalvo = prefs.getUInt("ac_off_ts", 0);
     uint32_t acOnTsSalvo = prefs.getUInt("ac_on_ts", 0);
     prefs.end();
-    if (acOffTsSalvo > 1700000000) {
-      // Usa uma espera segura desde o boot até o relógio estar disponível.
+    if (!lastReleArCond) {
+      // Sem horário confiável, aguarda o intervalo completo desde o boot.
       compressorUltimoDesligamento = agora;
       compressorDesligamentoRestaurado = true;
-      acOffTsPendenteBoot = acOffTsSalvo;
-      // Migração: versões antigas só guardavam o último desligamento.
-      if (acOnTsSalvo <= 1700000000) {
-        compressorUltimaPartida = agora;
-        compressorPartidaRestaurada = true;
-        acOnTsPendenteBoot = acOffTsSalvo;
-      }
+      if (acOffTsSalvo > 1700000000 && acOffTsSalvo >= acOnTsSalvo)
+        acOffTsPendenteBoot = acOffTsSalvo;
     }
-    if (acOnTsSalvo > 1700000000) {
+    if (lastReleArCond && acOnTsSalvo > 1700000000) {
       compressorUltimaPartida = agora;
       compressorPartidaRestaurada = true;
       acOnTsPendenteBoot = acOnTsSalvo;
@@ -1446,17 +1441,17 @@ void executarMotor(unsigned long agora) {
 
   // Restaura o tempo real desde o último desligamento mesmo se o NTP só ficar
   // disponível alguns ciclos depois do boot.
-  if (acOffTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOffTsPendenteBoot) {
+  if (!lastReleArCond && acOffTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOffTsPendenteBoot) {
     uint32_t elapsedSec = (uint32_t)rtcAgoraSec - acOffTsPendenteBoot;
     unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
-    unsigned long elapsedMs = min(descansoMinimoAtual, (unsigned long)elapsedSec * 1000UL);
+    unsigned long elapsedMs = min(elapsedSec, (uint32_t)(descansoMinimoAtual / 1000UL)) * 1000UL;
     compressorUltimoDesligamento = agora - elapsedMs;
     acOffTsPendenteBoot = 0;
   }
   if (acOnTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOnTsPendenteBoot) {
     uint32_t elapsedSec = (uint32_t)rtcAgoraSec - acOnTsPendenteBoot;
     unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
-    unsigned long elapsedMs = min(descansoMinimoAtual, (unsigned long)elapsedSec * 1000UL);
+    unsigned long elapsedMs = min(elapsedSec, (uint32_t)(descansoMinimoAtual / 1000UL)) * 1000UL;
     compressorUltimaPartida = agora - elapsedMs;
     acOnTsPendenteBoot = 0;
   }
@@ -2677,3 +2672,4 @@ void loop() {
     }
   }
 }
+
