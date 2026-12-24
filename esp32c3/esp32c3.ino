@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v466 (Remove exaustão pós-AC e mantém o ciclo configurado)
+//  Versão Atual: v467 (Configuração sem comutação e intervalo AC persistente)
 // ============================================================
 
-#define FW_VERSION 466
+#define FW_VERSION 467
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -235,6 +235,8 @@ bool bypassDwellFase = true;  // Permite resposta imediata no boot e em trocas m
 unsigned long compressorUltimoDesligamento = 0;
 bool compressorDesligamentoRestaurado = false;
 uint32_t acOffTsPendenteBoot = 0;
+bool compressorPartidaRestaurada = false;
+uint32_t acOnTsPendenteBoot = 0;
 unsigned long compressorUltimaPartida = 0;
 const unsigned long AC_MIN_REST_MS = 180UL * 1000UL;
 const unsigned long AC_MIN_RUN_MS  = 60UL * 1000UL;
@@ -917,7 +919,6 @@ void enviarNuvem(unsigned long agora) {
             prefs.putUInt("tEvapCool", (uint32_t)(evapCooldownMs / 60000UL));
             if (versaoNuvem > 0) prefs.putUInt("cfg_ver", versaoNuvem);
             prefs.end();
-            bypassDwellFase = true;
             recalcularMotorImediato = true;
             Serial.printf("✅ [SYNC NUVEM] Perfis e travas atualizados! Versão: %u (TempMax F2: %.1f°C | Anti-Congela: %.1f°C | Pós-Meta: %lu min)\n",
                           versaoNuvem, perfis[2].tempMax, tempMinCongelamento, tempoExtraRefrigeracaoMs / 60000UL);
@@ -1002,7 +1003,6 @@ void enviarNuvem(unsigned long agora) {
         }
 
         if (recalcularMotorImediato) {
-          bypassDwellFase = true;
           if (sensorIntOk) {
             executarMotor(agora);
             aplicarSeguranca();
@@ -1272,8 +1272,8 @@ void aplicarReles() {
     bool podeComutarAr = false;
     if (releArCond) {
       // Quer LIGAR compressor: respeita o intervalo configurado desde o último desligamento.
-      unsigned long refDescansoAr = (compressorUltimoDesligamento == 0) ? bootTime : compressorUltimoDesligamento;
-      unsigned long descansoMinimoAtual = compressorDesligamentoRestaurado ? max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs) : AC_MIN_REST_MS;
+      unsigned long refDescansoAr = (compressorUltimaPartida == 0) ? bootTime : compressorUltimaPartida;
+      unsigned long descansoMinimoAtual = compressorPartidaRestaurada ? max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs) : AC_MIN_REST_MS;
       if (agora - refDescansoAr >= descansoMinimoAtual || (modoAr == AR_FORCADA_ON && !corteCongelaHisterese)) {
         podeComutarAr = true;
       } else {
@@ -1298,6 +1298,14 @@ void aplicarReles() {
       lastSwitchArCond = agora;
       if (lastReleArCond) {
         compressorUltimaPartida = agora;
+        compressorPartidaRestaurada = true;
+        time_t rtcOnSec = 0;
+        time(&rtcOnSec);
+        if (rtcOnSec > 1700000000) {
+          prefs.begin("grow", false);
+          prefs.putUInt("ac_on_ts", (uint32_t)rtcOnSec);
+          prefs.end();
+        }
       } else {
         compressorUltimoDesligamento = agora;
         compressorDesligamentoRestaurado = true;
@@ -1391,12 +1399,24 @@ void executarMotor(unsigned long agora) {
     uint32_t acMetaTsSalvo = prefs.getUInt("ac_meta_ts", 0);
     uint32_t sifPosTsSalvo = prefs.getUInt("sif_pos_ts", 0);
     uint32_t acOffTsSalvo = prefs.getUInt("ac_off_ts", 0);
+    uint32_t acOnTsSalvo = prefs.getUInt("ac_on_ts", 0);
     prefs.end();
     if (acOffTsSalvo > 1700000000) {
       // Usa uma espera segura desde o boot até o relógio estar disponível.
       compressorUltimoDesligamento = agora;
       compressorDesligamentoRestaurado = true;
       acOffTsPendenteBoot = acOffTsSalvo;
+      // Migração: versões antigas só guardavam o último desligamento.
+      if (acOnTsSalvo <= 1700000000) {
+        compressorUltimaPartida = agora;
+        compressorPartidaRestaurada = true;
+        acOnTsPendenteBoot = acOffTsSalvo;
+      }
+    }
+    if (acOnTsSalvo > 1700000000) {
+      compressorUltimaPartida = agora;
+      compressorPartidaRestaurada = true;
+      acOnTsPendenteBoot = acOnTsSalvo;
     }
 
     unsigned long janelaMaxCicloSec = (maxRunContinuoArMs / 1000UL) + 300UL;
@@ -1432,6 +1452,13 @@ void executarMotor(unsigned long agora) {
     unsigned long elapsedMs = min(descansoMinimoAtual, (unsigned long)elapsedSec * 1000UL);
     compressorUltimoDesligamento = agora - elapsedMs;
     acOffTsPendenteBoot = 0;
+  }
+  if (acOnTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOnTsPendenteBoot) {
+    uint32_t elapsedSec = (uint32_t)rtcAgoraSec - acOnTsPendenteBoot;
+    unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
+    unsigned long elapsedMs = min(descansoMinimoAtual, (unsigned long)elapsedSec * 1000UL);
+    compressorUltimaPartida = agora - elapsedMs;
+    acOnTsPendenteBoot = 0;
   }
 
   auto limparPersistenciaAc = [&]() {

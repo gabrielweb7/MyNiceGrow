@@ -77,7 +77,7 @@ function calcularProjecaoTermica({
     const cntFaeDelta = new Array(FAE_LEN + 1).fill(0);
     let sumHeFae = 0, cntHeFae = 0;
 
-    let blocoInicio = null, tempInicioAc = null, minTempAc = Infinity, tempExtInicioAc = null, minTempExtAc = Infinity, ultimoDesligamentoTs = 0, ultimoMaxRunDesligTs = 0;
+    let blocoInicio = null, tempInicioAc = null, minTempAc = Infinity, tempExtInicioAc = null, minTempExtAc = Infinity, ultimaPartidaAcTs = 0, ultimoDesligamentoTs = 0, ultimoMaxRunDesligTs = 0;
     let prevExaust = 0, faeTrackStartTs = 0, faeTrackPreT = null, lastFaeStartTs = 0, lastFaeWasProg = false;
     let maxTeTrechoNonAc = null, tsMaxTeTrecho = 0, ruaAtMaxTeTrecho = null;
     let stableRoomSum = 0, stableRoomW = 0, offsetSalaRuaSum = 0, offsetSalaRuaW = 0;
@@ -112,6 +112,7 @@ function calcularProjecaoTermica({
 
         if (arOn) {
             if (blocoInicio === null) {
+                ultimaPartidaAcTs = tsItem;
                 // Registra o pico atingido pelo quarto imediatamente antes do AC armar (evita subestimar o teto real da sala!)
                 if (maxTeTrechoNonAc !== null) {
                     roomCeilingObs.push({ ts: tsMaxTeTrecho, tExt: maxTeTrechoNonAc, tRua: ruaAtMaxTeTrecho, isPreAc: true });
@@ -536,6 +537,7 @@ function calcularProjecaoTermica({
             simArAbaixoMetaTs = amostras[i].unix_ts_min || (amostras[i].unix_ts ? amostras[i].unix_ts * 1000 : new Date(amostras[i].timestamp.replace(' ', 'T')).getTime());
         }
     }
+    let simArUltimaPartidaTs = ultimaPartidaAcTs || 0;
     let simArUltimoDesligTs = ultimoDesligamentoTs || 0;
     let simArFalhouCiclo = false;
     let simDescansoPreventivoAteTs = (!simArOn && ultimoMaxRunDesligTs > 0 && (maxTs - ultimoMaxRunDesligTs) < 10 * 60000)
@@ -875,10 +877,11 @@ function calcularProjecaoTermica({
                     }
                     tIntPlot = tIntBase + faeOffset;
                     const tempRefAcLiga = !isNaN(tExtSim) ? tExtSim : tIntPlot;
-                    if (!simEvapAtivo && (t >= simDescansoPreventivoAteTs) && (t - simArUltimoDesligTs >= Math.max(3, tIntervaloMinAr) * 60000) && (tempRefAcLiga >= tMeta) && (tIntPlot > tCongelaSim)) {
+                    if (!simEvapAtivo && (t >= simDescansoPreventivoAteTs) && (t - simArUltimaPartidaTs >= Math.max(3, tIntervaloMinAr) * 60000) && (tempRefAcLiga >= tMeta) && (tIntPlot > tCongelaSim)) {
                         simArOn = true;
                         simArFalhouCiclo = false;
                         simArInicioTs = t;
+                        simArUltimaPartidaTs = t;
                         simArAbaixoMetaTs = 0;
                         tIntBase = tIntPlot;
                         qtdCiclosAcPrev++;
