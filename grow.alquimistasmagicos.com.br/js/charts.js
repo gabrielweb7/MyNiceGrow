@@ -126,6 +126,8 @@ function calcularTempoReles(data) {
 
     // No filtro de 7 dias, não mostra quantidade de horas (conforme solicitado)
     if (limitAtual === 10080) {
+        const aviso = document.getElementById('avisoCoberturaReles');
+        if (aviso) aviso.hidden = true;
         if (elLuz) elLuz.textContent = '';
         if (elUmid) elUmid.textContent = '';
         if (elVento) elVento.textContent = '';
@@ -140,28 +142,19 @@ function calcularTempoReles(data) {
 
     if (!data || data.length === 0) return;
 
-    let segLuz = 0, segUmid = 0, segVento = 0, segExaust = 0, segAr = 0, segVentoExt = 0;
-
-    for (let i = 0; i < data.length; i++) {
-        let duracao = 60; // Duração padrão estimada para cada registro (1 minuto)
-        if (i === data.length - 1) {
-            const tsAtual = data[i].unix_ts || Math.floor(new Date(data[i].timestamp.replace(' ', 'T')).getTime() / 1000);
-            duracao = Math.max(0, Math.min(60, Math.floor(Date.now() / 1000) - tsAtual));
-        } else {
-            let tsAtual = data[i].unix_ts || Math.floor(new Date(data[i].timestamp.replace(' ', 'T')).getTime() / 1000);
-            let tsProx = data[i+1].unix_ts || Math.floor(new Date(data[i+1].timestamp.replace(' ', 'T')).getTime() / 1000);
-            let delta = tsProx - tsAtual;
-            if (delta > 0 && delta <= 900) {
-                duracao = delta;
-            }
-        }
-
-        if (parseInt(data[i].rele_luz) === 1) segLuz += duracao;
-        if (parseInt(data[i].rele_umid) === 1) segUmid += duracao;
-        if (parseInt(data[i].rele_vento) === 1) segVento += duracao;
-        if (parseInt(data[i].rele_exaust) === 1) segExaust += duracao;
-        if (parseInt(data[i].rele_ar) === 1) segAr += duracao;
-        if (parseInt(data[i].rele_vento_ext) === 1) segVentoExt += duracao;
+    const resumo = resumirTelemetria(data);
+    const avisoCobertura = document.getElementById('avisoCoberturaReles');
+    if (avisoCobertura) {
+        avisoCobertura.hidden = !resumo.incompleto;
+        avisoCobertura.textContent = resumo.incompleto
+            ? `Histórico parcial · ${Math.round(resumo.cobertura / 60)} min cobertos` : '';
+    }
+    const { rele_luz: segLuz, rele_umid: segUmid, rele_vento: segVento,
+        rele_exaust: segExaust, rele_ar: segAr, rele_vento_ext: segVentoExt } = resumo.segundos;
+    if (elContainer) {
+        elContainer.title = resumo.incompleto
+            ? `Estimativa com lacunas. Cobertura observada: ${Math.round(resumo.cobertura / 60)} min.`
+            : 'Estimativa entre amostras, com limite de 90 segundos por intervalo.';
     }
 
     const formatarTempo = (seg) => {

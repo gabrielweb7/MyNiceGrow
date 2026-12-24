@@ -17,6 +17,15 @@ function atualizarIdadeTelemetria() {
         texto.textContent = 'Horário da leitura divergente';
         return;
     }
+    if (idade > 180) {
+        const status = document.getElementById('statusText');
+        const ponto = document.getElementById('dotColor');
+        if (status && status.textContent === 'Online') {
+            status.textContent = 'Leitura desatualizada';
+            status.className = 'text-rose-400 font-semibold';
+            if (ponto) ponto.className = 'w-2 h-2 rounded-full bg-rose-500 pulse-dot';
+        }
+    }
     const minutos = Math.floor(Math.max(0, idade) / 60);
     texto.textContent = minutos < 1 ? 'Leitura há menos de 1 min' : `Leitura há ${minutos} min`;
     texto.classList.toggle('text-rose-400', minutos > 3);

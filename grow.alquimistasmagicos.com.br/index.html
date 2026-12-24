@@ -363,8 +363,9 @@
                     <div class="flex items-center gap-2">
                         <h2 class="text-sm font-bold text-slate-300">⚡ Timeline dos Relés</h2>
                         <span id="containerFiltroReles" class="text-[10px] text-slate-400 bg-slate-800/90 px-2 py-0.5 rounded border border-slate-700/60 font-semibold">
-                            ⏱️ Total Ligado (24h)
+                            ⏱️ Total estimado (24h)
                         </span>
+                        <span id="avisoCoberturaReles" class="text-[10px] text-amber-400" hidden></span>
                     </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <button id="btnZoomFuturo" onclick="aplicarZoomRestoDoDia()" class="px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs sm:text-[10px] font-bold bg-cyan-950/60 hover:bg-cyan-900/70 border border-cyan-500/40 rounded-lg sm:rounded text-cyan-300 transition-all shadow-sm active:scale-95">
@@ -918,7 +919,8 @@
     <!-- Módulos da Aplicação (Organizados e Otimizados) -->
     <script src="js/state-api.js?v=1.7.0" defer></script>
     <script src="js/predictor.js?v=1.8.10" defer></script>
-    <script src="js/charts.js?v=1.7.2" defer></script>
+    <script src="js/telemetry-summary.js?v=1.0.0" defer></script>
+    <script src="js/charts.js?v=1.7.3" defer></script>
     <script src="js/config-clima.js?v=1.9.1" defer></script>
     <script src="js/protocols-alerts.js?v=1.8.1" defer></script>
     <script src="js/app.js?v=1.7.9" defer></script>
