@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v465 (Retoma a etapa do ciclo após reinício)
+//  Versão Atual: v466 (Remove exaustão pós-AC e mantém o ciclo configurado)
 // ============================================================
 
-#define FW_VERSION 465
+#define FW_VERSION 466
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -49,7 +49,8 @@ float tempMinCongelamento = 15.0f;    // Desliga ar condicionado por segurança 
 float tempHistereseAr = 1.0f;         // Queda abaixo da Temp. Máxima para desligar o AC (ex: liga 28.0°C, meta OFF < 27.0°C)
 unsigned long tempoExtraRefrigeracaoMs = 5UL * 60UL * 1000UL; // 5 minutos pós-meta (0 = desliga imediato na meta)
 unsigned long maxRunContinuoArMs = 45UL * 60UL * 1000UL;      // Limite máximo contínuo (45 min)
-unsigned long tempoSifaoPosAcMs = 15UL * 60UL * 1000UL;       // Janela pós-AC para continuar sugando ar frio da sala (15 min)
+unsigned long intervaloMinimoCiclosArMs = 60UL * 60UL * 1000UL; // Descanso após desligar antes da próxima partida automática
+const unsigned long tempoSifaoPosAcMs = 0UL;                 // Recurso de exaustão pós-AC removido; o pulso normal do ciclo permanece ativo.
 float tempDeltaArExt = 0.4f;          // Diferença mínima sala vs estufa (°C) para iniciar injeção fria
 float tempDeltaSaidaExt = 0.1f;       // Diferença mínima (°C) para manter injeção ativa (histerese térmica)
 float tempSifaoMin = 22.0f;           // Piso mínimo de temperatura (°C) para interromper sifão de ar frio
@@ -232,6 +233,8 @@ bool bypassDwellFase = true;  // Permite resposta imediata no boot e em trocas m
 // - Tempo mínimo de compressor desligado antes de religar: 180 segundos (3 minutos)
 // - Tempo mínimo de compressor ligado antes de desligar: 60 segundos (1 minuto)
 unsigned long compressorUltimoDesligamento = 0;
+bool compressorDesligamentoRestaurado = false;
+uint32_t acOffTsPendenteBoot = 0;
 unsigned long compressorUltimaPartida = 0;
 const unsigned long AC_MIN_REST_MS = 180UL * 1000UL;
 const unsigned long AC_MIN_RUN_MS  = 60UL * 1000UL;
@@ -844,6 +847,10 @@ void enviarNuvem(unsigned long agora) {
               unsigned long tmr = clampMin(h["tMaxRun"].as<long>(), 180UL, 45UL) * 60000UL;
               if (maxRunContinuoArMs != tmr) { maxRunContinuoArMs = tmr; configAlterada = true; }
             }
+            if (h.containsKey("tIntervaloMinAr")) {
+              unsigned long ti = clampMin(h["tIntervaloMinAr"].as<long>(), 180UL, 60UL) * 60000UL;
+              if (intervaloMinimoCiclosArMs != ti) { intervaloMinimoCiclosArMs = ti; configAlterada = true; }
+            }
             if (h.containsKey("tCorteLuz")) {
               float tcl = clampF(h["tCorteLuz"].as<float>(), 25.0f, 45.0f, 34.0f);
               if (abs(tempCorteLuz - tcl) > 0.05f) { tempCorteLuz = tcl; configAlterada = true; }
@@ -856,10 +863,6 @@ void enviarNuvem(unsigned long agora) {
               float tds = clampF(h["tDeltaSaida"].as<float>(), 0.0f, 2.0f, 0.1f);
               if (tds > tempDeltaArExt) tds = tempDeltaArExt;
               if (abs(tempDeltaSaidaExt - tds) > 0.05f) { tempDeltaSaidaExt = tds; configAlterada = true; }
-            }
-            if (h.containsKey("tSifaoPosAc")) {
-              unsigned long tsp = clampMin(h["tSifaoPosAc"].as<long>(), 60UL, 15UL) * 60000UL;
-              if (tempoSifaoPosAcMs != tsp) { tempoSifaoPosAcMs = tsp; configAlterada = true; }
             }
             if (h.containsKey("tSifaoTempMin")) {
               float tsm = clampF(h["tSifaoTempMin"].as<float>(), 15.0f, 30.0f, 22.0f);
@@ -901,10 +904,10 @@ void enviarNuvem(unsigned long agora) {
             prefs.putFloat("tHisterAr", tempHistereseAr);
             prefs.putUInt("tPosMeta", (uint32_t)(tempoExtraRefrigeracaoMs / 60000UL));
             prefs.putUInt("tMaxRun", (uint32_t)(maxRunContinuoArMs / 60000UL));
+            prefs.putUInt("tIntAC", (uint32_t)(intervaloMinimoCiclosArMs / 60000UL));
             prefs.putFloat("tCorteLuz", tempCorteLuz);
             prefs.putFloat("tDeltaExt", tempDeltaArExt);
             prefs.putFloat("tDeltaSaida", tempDeltaSaidaExt);
-            prefs.putUInt("tSifaoPosAc", (uint32_t)(tempoSifaoPosAcMs / 60000UL));
             prefs.putFloat("tSifaoMin", tempSifaoMin);
             prefs.putFloat("uGuardaCorte", umidGuardaCorte);
             prefs.putBool("uRetAlvo", umidRetornoSeguirAlvo);
@@ -1268,15 +1271,16 @@ void aplicarReles() {
   if (releArCond != lastReleArCond) {
     bool podeComutarAr = false;
     if (releArCond) {
-      // Quer LIGAR compressor: respeita descanso mínimo de 3 minutos (inclusive pós-reboot via bootTime)
+      // Quer LIGAR compressor: respeita o intervalo configurado desde o último desligamento.
       unsigned long refDescansoAr = (compressorUltimoDesligamento == 0) ? bootTime : compressorUltimoDesligamento;
-      if (agora - refDescansoAr >= AC_MIN_REST_MS || (modoAr == AR_FORCADA_ON && !corteCongelaHisterese)) {
+      unsigned long descansoMinimoAtual = compressorDesligamentoRestaurado ? max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs) : AC_MIN_REST_MS;
+      if (agora - refDescansoAr >= descansoMinimoAtual || (modoAr == AR_FORCADA_ON && !corteCongelaHisterese)) {
         podeComutarAr = true;
       } else {
         static unsigned long lastAvisoRest = 0;
         if (agora - lastAvisoRest >= 10000) {
           lastAvisoRest = agora;
-          unsigned long faltaSeg = (AC_MIN_REST_MS - (agora - refDescansoAr)) / 1000UL;
+          unsigned long faltaSeg = (descansoMinimoAtual - (agora - refDescansoAr)) / 1000UL;
           Serial.printf("⏳ COMPRESSOR AC: Protecao anti-ciclo curto ativa. Aguardando descanso (%lu s restantes)...\n", faltaSeg);
         }
       }
@@ -1296,6 +1300,14 @@ void aplicarReles() {
         compressorUltimaPartida = agora;
       } else {
         compressorUltimoDesligamento = agora;
+        compressorDesligamentoRestaurado = true;
+        time_t rtcOffSec = 0;
+        time(&rtcOffSec);
+        if (rtcOffSec > 1700000000) {
+          prefs.begin("grow", false);
+          prefs.putUInt("ac_off_ts", (uint32_t)rtcOffSec);
+          prefs.end();
+        }
       }
       digitalWrite(PIN_RELE_AR_COND, lastReleArCond ? RELE_AR_NIVEL_LIGADO : RELE_AR_NIVEL_DESLIGADO);
       prefs.begin("grow", false);
@@ -1378,7 +1390,14 @@ void executarMotor(unsigned long agora) {
     uint32_t acIniTsSalvo = prefs.getUInt("ac_ini_ts", 0);
     uint32_t acMetaTsSalvo = prefs.getUInt("ac_meta_ts", 0);
     uint32_t sifPosTsSalvo = prefs.getUInt("sif_pos_ts", 0);
+    uint32_t acOffTsSalvo = prefs.getUInt("ac_off_ts", 0);
     prefs.end();
+    if (acOffTsSalvo > 1700000000) {
+      // Usa uma espera segura desde o boot até o relógio estar disponível.
+      compressorUltimoDesligamento = agora;
+      compressorDesligamentoRestaurado = true;
+      acOffTsPendenteBoot = acOffTsSalvo;
+    }
 
     unsigned long janelaMaxCicloSec = (maxRunContinuoArMs / 1000UL) + 300UL;
     if (faseAtual != FASE_STANDBY && faseAtual != FASE_SECAGEM) {
@@ -1403,6 +1422,16 @@ void executarMotor(unsigned long agora) {
         Serial.printf("♻️ [NVS RESTORE] Janela Pós-AC restaurada (%lu min restantes)!\n", (restPosMs + 59999UL) / 60000UL);
       }
     }
+  }
+
+  // Restaura o tempo real desde o último desligamento mesmo se o NTP só ficar
+  // disponível alguns ciclos depois do boot.
+  if (acOffTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOffTsPendenteBoot) {
+    uint32_t elapsedSec = (uint32_t)rtcAgoraSec - acOffTsPendenteBoot;
+    unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
+    unsigned long elapsedMs = min(descansoMinimoAtual, (unsigned long)elapsedSec * 1000UL);
+    compressorUltimoDesligamento = agora - elapsedMs;
+    acOffTsPendenteBoot = 0;
   }
 
   auto limparPersistenciaAc = [&]() {
@@ -1578,7 +1607,7 @@ void executarMotor(unsigned long agora) {
   } else if (modoRefrigeracaoAtivo && (lastReleArCond || acElapsedPreBootMs > 0) && runArAtualMs >= maxRunContinuoArMs) {
     // Limite contínuo checado em TODA a faixa térmica ativa (mesmo abaixo de pf.tempMax durante a descida)
     Serial.printf("⏳ SEGURANÇA: Ar Condicionado atingiu limite contínuo de %lu min sem bater a meta. Pausa preventiva de 10 min...\n", maxRunContinuoArMs / 60000UL);
-    if (!acTeveQuedaReal) acFalhaObjetivo = true; // Só bloqueia Sifão Pós-AC se realmente não houve queda térmica
+    if (!acTeveQuedaReal) acFalhaObjetivo = true;
     descansoPreventivoAte = agora + (10UL * 60UL * 1000UL);
     modoRefrigeracaoAtivo = false;
     tempoAlvoAtingido = 0;
@@ -1639,10 +1668,10 @@ void executarMotor(unsigned long agora) {
     bool acFuncionouDeFato = acCicloMonitorado && !acFalhaObjetivo;
     if (acFuncionouDeFato) {
       janelaSifaoPosAcAte = agora + tempoSifaoPosAcMs;
-      Serial.printf("🌬️ SIFÃO PÓS-AC: Janela aberta por %lu min para aproveitar o ar frio da sala!\n", tempoSifaoPosAcMs / 60000UL);
+      Serial.printf("🌬️ Janela de aproveitamento térmico aberta por %lu min.\n", tempoSifaoPosAcMs / 60000UL);
     } else {
       janelaSifaoPosAcAte = 0;
-      Serial.println("🚫 SIFÃO PÓS-AC: Não iniciado porque o AC não resfriou / não atingiu a meta.");
+      Serial.println("🚫 Janela de aproveitamento térmico não iniciada: o AC não atingiu a meta.");
     }
   }
   if (!acOperando) {
@@ -1659,9 +1688,9 @@ void executarMotor(unsigned long agora) {
   bool emJanelaSifaoPosAc = (janelaSifaoPosAcAte > 0 && (long)(janelaSifaoPosAcAte - agora) > 0);
   if (janelaSifaoPosAcAte > 0 && !emJanelaSifaoPosAc && !acOperando) {
     janelaSifaoPosAcAte = 0;
-    Serial.println("🌬️ SIFÃO PÓS-AC: Janela de aproveitamento encerrada.");
+    Serial.println("🌬️ Janela de aproveitamento térmico encerrada.");
   }
-  // SIFÃO PÓS-AC: Inicia já durante os minutos finais do AC (Tempo Extra Após Meta) e continua após desligar
+  // O aproveitamento térmico pós-AC está desativado; o exaustor segue apenas a etapa programada do ciclo.
   bool emPosMetaAc = (acOperando && modoRefrigeracaoAtivo && tempoExtraRefrigeracaoMs > 0 && tempoAlvoAtingido > 0);
   bool aproveitandoArGelado = (!acOperando && emJanelaSifaoPosAc) || (emPosMetaAc && tempoSifaoPosAcMs > 0);
   bool pedidoSifao = false;
@@ -2158,7 +2187,7 @@ void setup() {
   tempHistereseAr = prefs.getFloat("tHisterAr", 1.0f);
   tempoExtraRefrigeracaoMs = (unsigned long)prefs.getUInt("tPosMeta", 5) * 60000UL;
   maxRunContinuoArMs = (unsigned long)prefs.getUInt("tMaxRun", 45) * 60000UL;
-  tempoSifaoPosAcMs = (unsigned long)prefs.getUInt("tSifaoPosAc", 15) * 60000UL;
+  intervaloMinimoCiclosArMs = (unsigned long)max((uint32_t)0, min((uint32_t)180, prefs.getUInt("tIntAC", 60))) * 60000UL;
   tempCorteLuz = prefs.getFloat("tCorteLuz", 34.0f);
   tempDeltaArExt = prefs.getFloat("tDeltaExt", 0.4f);
   tempDeltaSaidaExt = min(tempDeltaArExt, prefs.getFloat("tDeltaSaida", 0.1f));
@@ -2566,22 +2595,22 @@ void loop() {
                     tempInt, humInt, tempExt, humExt, nomeFase((int)faseAtual), nomeModoLuz(), horaValida ? "OK" : "FALLBACK-12/12");
       Serial.printf("[HORAS USO] Luz: %.1fh | Umid: %.1fh | Vento: %.1fh | Exaust: %.1fh\n",
                     segLuzTotal / 3600.0, segUmidTotal / 3600.0, segVentoTotal / 3600.0, segExaustTotal / 3600.0);
-      
+
       // LOG DE EVENTOS DETALHADOS (Por que cada relé está ligado?)
       PerfilClimatico pf = obterPerfil(faseAtual);
       String evtUmid = "Desligado", evtVento = "Desligado", evtExaust = "Desligado";
       if (releExaustExt) {
-        if (sifaoExaustAtivo) evtExaust = "Sifão Pós-AC (Ar Frio)";
+        if (sifaoExaustAtivo) evtExaust = "Exaustão térmica";
         else evtExaust = faeLigado ? "Renovação Ar (FAE)" : "Secagem/Outro";
       }
-      
+
       if (releVentoInt) {
         if (faeLigado) evtVento = "Junto com FAE";
         else if (sifaoRehidratando) evtVento = "Reidratação Sifão";
         else if (evapPreAcAtivo) evtVento = "Pré-Resfriamento Evaporativo";
         else evtVento = "Brisa Interna Programada";
       }
-      
+
       if (releUmidific) {
         if (sifaoRehidratando) evtUmid = "Onda Névoa Sifão (Subindo até alvo)";
         else if (evapPreAcAtivo) evtUmid = "Evaporação (Névoa Fria)";
@@ -2589,8 +2618,8 @@ void loop() {
         else if (humInt < pf.umidMin) evtUmid = "Histerese (Subindo até alvo)";
         else evtUmid = "Estabilizando Alvo";
       }
-      
-      Serial.printf("[EVENTOS ATUAIS] Umidificador: [%s] | Ventilador: [%s] | Exaustor: [%s]\n", 
+
+      Serial.printf("[EVENTOS ATUAIS] Umidificador: [%s] | Ventilador: [%s] | Exaustor: [%s]\n",
                     evtUmid.c_str(), evtVento.c_str(), evtExaust.c_str());
     }
 

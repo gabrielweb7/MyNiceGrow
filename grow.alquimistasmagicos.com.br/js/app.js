@@ -127,9 +127,6 @@ const [resDados, resFw] = await Promise.all(promises);
             let f_limpa = f_str.replace(' (DHT OFFLINE)', '').replace('ALERTA: SHT30 OFFLINE', 'Standby');
             atualizarBotoesFase(f_limpa, false);
             fasePendenteAlvo = null; // limpa por precaução
-            sincronizarUiMetaAr();
-            sincronizarUiSifaoRetorno();
-            sincronizarUiSifaoDelta();
             sincronizarUiEvap();
         }
 

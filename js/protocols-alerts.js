@@ -11,14 +11,10 @@ function diagnosticarCicloAcRecente(ultimo, tempMax, hvac) {
     const rArAtual = parseInt(ultimo.rele_ar || 0, 10) === 1;
     const tI = parseFloat(ultimo.temp_int);
     const tE = parseFloat(ultimo.temp_ext);
-    const hI = parseFloat(ultimo.hum_int);
 
     const tCongela = hvac && hvac.tCongela !== undefined ? parseFloat(hvac.tCongela) : 20.0;
     const tHist = hvac && hvac.tHistereseAr !== undefined ? parseFloat(hvac.tHistereseAr) : 1.0;
     const metaDesliga = Math.max(tCongela + 0.2, tempMax - tHist);
-    const tSifaoPosAc = hvac && hvac.tSifaoPosAc !== undefined ? parseInt(hvac.tSifaoPosAc, 10) : 15;
-    const tDeltaExt = hvac && hvac.tDeltaExt !== undefined ? parseFloat(hvac.tDeltaExt) : 0.3;
-    const uGuardaCorte = hvac && hvac.uGuardaCorte !== undefined ? parseFloat(hvac.uGuardaCorte) : 88.0;
 
     if (rArAtual) {
         let idxIni = hist.length - 1;
@@ -41,8 +37,8 @@ function diagnosticarCicloAcRecente(ultimo, tempMax, hvac) {
         return null;
     }
 
-    // Procura o desligamento mais recente do AC (últimos 25 min ou janela pós-AC)
-    const janelaDiagMs = Math.max(20, tSifaoPosAc) * 60000;
+    // Procura o desligamento recente para alertar se o AC não atingiu a meta.
+    const janelaDiagMs = 25 * 60000;
     let idxFim = -1;
     for (let i = hist.length - 1; i >= 1; i--) {
         if (parseInt(hist[i].rele_ar || 0, 10) === 0 && parseInt(hist[i - 1].rele_ar || 0, 10) === 1) {
@@ -67,16 +63,8 @@ function diagnosticarCicloAcRecente(ultimo, tempMax, hvac) {
     if (naoEsfriou) {
         return {
             tipo: 'ac_nao_atingiu',
-            msg: `AC desligou com quarto em ${refFim.toFixed(1)}°C sem atingir a meta (< ${metaDesliga.toFixed(1)}°C); Exaustor Pós-AC não foi ligado.`
+            msg: `AC desligou com quarto em ${refFim.toFixed(1)}°C sem atingir a meta (< ${metaDesliga.toFixed(1)}°C). Verifique o resfriamento.`
         };
-    }
-    if (tSifaoPosAc > 0 && (tsAgora - tsFim) <= tSifaoPosAc * 60000) {
-        if (!isNaN(hI) && hI < uGuardaCorte) {
-            return { tipo: 'pos_ac_pausado', msg: `Exaustor Pós-AC pausado: umidade (${hI.toFixed(1)}%) abaixo de ${uGuardaCorte.toFixed(0)}%.` };
-        }
-        if (!isNaN(tE) && !isNaN(tI) && tE > (tI - tDeltaExt)) {
-            return { tipo: 'pos_ac_pausado', msg: `Exaustor Pós-AC não ligado: quarto (${tE.toFixed(1)}°C) não está mais frio que a estufa (${tI.toFixed(1)}°C).` };
-        }
     }
     return null;
 }

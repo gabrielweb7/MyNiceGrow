@@ -141,9 +141,6 @@ function atualizarDadosViewConfig() {
         const faseTxt = document.getElementById('valFase')?.textContent || '--';
         cfgFaseBanner.textContent = 'Fase: ' + faseTxt;
     }
-    sincronizarUiMetaAr();
-    sincronizarUiSifaoRetorno();
-    sincronizarUiSifaoDelta();
 
     // Atualiza status do modo de luz na página de config
     const cfgStatusLuz = document.getElementById('cfgStatusLuzTexto');
@@ -222,40 +219,6 @@ function obterConfigFaseAtiva() {
     return { key: ativaKey, nome: ativaNome, temFaseClima: !!key, tX, uA };
 }
 
-function sincronizarUiMetaAr() {
-    const inpCong = document.getElementById('cfgTCongela');
-    const inpHist = document.getElementById('cfgTHistereseAr');
-    const badge = document.getElementById('badgeMetaDesligaAr');
-    if (!badge) return;
-    const parseF = (el, min, max, def) => {
-        if (!el || el.value === '') return def;
-        const v = parseFloat(String(el.value).replace(',', '.'));
-        return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;
-    };
-    const info = obterConfigFaseAtiva();
-    const tX = info.tX;
-    const tCong = parseF(inpCong, 5.0, 25.0, 15.0);
-    const tHist = parseF(inpHist, 0.0, 5.0, 1.0);
-    const metaDesliga = Math.max(tCong + 0.2, tX - tHist);
-    const prefixo = info.temFaseClima ? info.nome : `Ex. ${info.nome}`;
-    badge.textContent = `${prefixo}: Liga AC ≥ ${tX.toFixed(1)}°C ➔ Desliga < ${metaDesliga.toFixed(1)}°C`;
-}
-
-function sincronizarUiSifaoDelta() {
-    const badge = document.getElementById('badgeSifaoDeltaExemplo');
-    if (!badge) return;
-    const parseF = (el, min, max, def) => {
-        if (!el || el.value === '') return def;
-        const v = parseFloat(String(el.value).replace(',', '.'));
-        return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;
-    };
-    const hv = configClima.hvac || {};
-    const dLiga = parseF(document.getElementById('cfgTDeltaExt'), 0.1, 5.0, Number(hv.tDeltaExt ?? 0.3));
-    const dDesliga = Math.min(dLiga, parseF(document.getElementById('cfgTDeltaSaida'), 0.0, 2.0, Number(hv.tDeltaSaida ?? 0.1)));
-    const uCorte = parseF(document.getElementById('cfgUGuardaCorte'), 80.0, 100.0, Number(hv.uGuardaCorte ?? 88));
-    badge.textContent = `Sifão pós-AC: inicia se quarto ≥ ${dLiga.toFixed(1)}°C mais frio que estufa; para abaixo de ${dDesliga.toFixed(1)}°C de diferença • pausa se UR < ${uCorte.toFixed(0)}%`;
-}
-
 function calculaBulboUmidoStull(t, rh) {
     const rhC = Math.max(5, Math.min(100, rh));
     return t * Math.atan(0.151977 * Math.sqrt(rhC + 8.313659))
@@ -285,25 +248,6 @@ function sincronizarUiEvap() {
     }
 }
 
-function sincronizarUiSifaoRetorno() {
-    const chk = document.getElementById('cfgURetornoAlvo');
-    const inpRet = document.getElementById('cfgUGuardaRetorno');
-    const badge = document.getElementById('badgeSifaoUmidadeAlvo');
-    const info = obterConfigFaseAtiva();
-    const alvoVal = Math.max(40, Math.min(99, info.uA));
-    if (badge) {
-        badge.textContent = (chk && chk.checked)
-            ? `Alvo ${info.nome}: ${alvoVal.toFixed(1)}%`
-            : 'Modo Manual';
-    }
-    if (inpRet && chk) {
-        inpRet.disabled = chk.checked;
-        if (chk.checked) {
-            inpRet.value = alvoVal.toFixed(1);
-        }
-    }
-}
-
 function carregarFormClima() {
     const selFase = document.getElementById('selConfigFase');
     if (selFase && !usuarioTrocouSelConfigFase) {
@@ -327,7 +271,7 @@ function carregarFormClima() {
         document.getElementById('cfgVu').checked = cfg.vU !== undefined ? (cfg.vU == 1) : true;
     }
 
-    // Carrega travas de segurança, guarda de umidade e Sifão Térmico Pós-AC
+    // Carrega os limites de climatização e as proteções do AC
     const hv = configClima.hvac || {};
     if (document.getElementById('cfgTOffsetExt')) document.getElementById('cfgTOffsetExt').value = hv.tOffsetExt !== undefined ? hv.tOffsetExt : -0.2;
     sincronizarOffsetExternoUi();
@@ -335,12 +279,11 @@ function carregarFormClima() {
     if (document.getElementById('cfgTHistereseAr')) document.getElementById('cfgTHistereseAr').value = hv.tHistereseAr !== undefined ? hv.tHistereseAr : 1.0;
     if (document.getElementById('cfgTPosMeta')) document.getElementById('cfgTPosMeta').value = hv.tPosMeta !== undefined ? hv.tPosMeta : 5;
     if (document.getElementById('cfgTMaxRun')) document.getElementById('cfgTMaxRun').value = hv.tMaxRun !== undefined ? hv.tMaxRun : 45;
+    if (document.getElementById('cfgTIntervaloMinAr')) document.getElementById('cfgTIntervaloMinAr').value = hv.tIntervaloMinAr !== undefined ? hv.tIntervaloMinAr : 60;
     if (document.getElementById('cfgTCorteLuz')) document.getElementById('cfgTCorteLuz').value = hv.tCorteLuz !== undefined ? hv.tCorteLuz : 34.0;
-    if (document.getElementById('cfgTSifaoPosAc')) document.getElementById('cfgTSifaoPosAc').value = hv.tSifaoPosAc !== undefined ? hv.tSifaoPosAc : 15;
     if (document.getElementById('cfgTEvapPre')) document.getElementById('cfgTEvapPre').value = hv.tEvapPre !== undefined ? hv.tEvapPre : 4;
     if (document.getElementById('cfgTEvapAnt')) document.getElementById('cfgTEvapAnt').value = hv.tEvapAnt !== undefined ? hv.tEvapAnt : 0.3;
     if (document.getElementById('cfgTEvapCool')) document.getElementById('cfgTEvapCool').value = hv.tEvapCool !== undefined ? hv.tEvapCool : 45;
-    sincronizarUiMetaAr();
     sincronizarUiEvap();
 }
 
@@ -363,18 +306,18 @@ async function salvarFormClima() {
     let vOVal = Math.round(clampVal(document.getElementById('cfgVo').value, 0, 1440, 1));
     let vFVal = Math.round(clampVal(document.getElementById('cfgVf').value, 0, 1440, 2));
 
-    // Travas de segurança, Sifão Térmico Pós-AC & HVAC
+    // Travas de segurança e HVAC
     const hvacAtual = configClima.hvac || {};
     let tOffsetExtVal = Math.round(clampVal(document.getElementById('cfgTOffsetExt') ? document.getElementById('cfgTOffsetExt').value : -0.2, -5.0, 5.0, -0.2) * 10) / 10;
     let tCongelaVal = Math.round(clampVal(document.getElementById('cfgTCongela') ? document.getElementById('cfgTCongela').value : 15.0, 5.0, 25.0, 15.0) * 10) / 10;
     let tHistereseArVal = Math.round(clampVal(document.getElementById('cfgTHistereseAr') ? document.getElementById('cfgTHistereseAr').value : 1.0, 0.0, 5.0, 1.0) * 10) / 10;
     let tPosMetaVal = Math.round(clampVal(document.getElementById('cfgTPosMeta') ? document.getElementById('cfgTPosMeta').value : 5, 0, 60, 5));
     let tMaxRunVal = Math.round(clampVal(document.getElementById('cfgTMaxRun') ? document.getElementById('cfgTMaxRun').value : 45, 10, 180, 45));
+    let tIntervaloMinArVal = Math.round(clampVal(document.getElementById('cfgTIntervaloMinAr') ? document.getElementById('cfgTIntervaloMinAr').value : 60, 0, 180, 60));
     let tCorteLuzVal = Math.round(clampVal(document.getElementById('cfgTCorteLuz') ? document.getElementById('cfgTCorteLuz').value : 34.0, 25.0, 45.0, 34.0) * 10) / 10;
     let tDeltaExtVal = Math.round(clampVal(hvacAtual.tDeltaExt !== undefined ? hvacAtual.tDeltaExt : 0.3, 0.1, 5.0, 0.3) * 10) / 10;
     let tDeltaSaidaVal = Math.round(clampVal(hvacAtual.tDeltaSaida !== undefined ? hvacAtual.tDeltaSaida : 0.1, 0.0, 2.0, 0.1) * 10) / 10;
     if (tDeltaSaidaVal > tDeltaExtVal) tDeltaSaidaVal = tDeltaExtVal;
-    let tSifaoPosAcVal = Math.round(clampVal(document.getElementById('cfgTSifaoPosAc') ? document.getElementById('cfgTSifaoPosAc').value : 15, 0, 60, 15));
     let tSifaoTempMinVal = Math.round(clampVal(hvacAtual.tSifaoTempMin !== undefined ? hvacAtual.tSifaoTempMin : 20.0, 15.0, 30.0, 20.0) * 10) / 10;
     let uGuardaCorteVal = Math.round(clampVal(hvacAtual.uGuardaCorte !== undefined ? hvacAtual.uGuardaCorte : 88.0, 80.0, 100.0, 88.0) * 10) / 10;
     let uRetornoAlvoVal = (hvacAtual.uRetornoAlvo !== undefined && parseInt(hvacAtual.uRetornoAlvo, 10) === 0) ? 0 : 1;
@@ -393,12 +336,11 @@ async function salvarFormClima() {
     if (document.getElementById('cfgTHistereseAr')) document.getElementById('cfgTHistereseAr').value = tHistereseArVal;
     if (document.getElementById('cfgTPosMeta')) document.getElementById('cfgTPosMeta').value = tPosMetaVal;
     if (document.getElementById('cfgTMaxRun')) document.getElementById('cfgTMaxRun').value = tMaxRunVal;
+    if (document.getElementById('cfgTIntervaloMinAr')) document.getElementById('cfgTIntervaloMinAr').value = tIntervaloMinArVal;
     if (document.getElementById('cfgTCorteLuz')) document.getElementById('cfgTCorteLuz').value = tCorteLuzVal;
-    if (document.getElementById('cfgTSifaoPosAc')) document.getElementById('cfgTSifaoPosAc').value = tSifaoPosAcVal;
     if (document.getElementById('cfgTEvapPre')) document.getElementById('cfgTEvapPre').value = tEvapPreVal;
     if (document.getElementById('cfgTEvapAnt')) document.getElementById('cfgTEvapAnt').value = tEvapAntVal;
     if (document.getElementById('cfgTEvapCool')) document.getElementById('cfgTEvapCool').value = tEvapCoolVal;
-    sincronizarUiMetaAr();
     sincronizarUiEvap();
 
     configClima[f].tX = tXVal;
@@ -417,10 +359,10 @@ async function salvarFormClima() {
         tHistereseAr: tHistereseArVal,
         tPosMeta: tPosMetaVal,
         tMaxRun: tMaxRunVal,
+        tIntervaloMinAr: tIntervaloMinArVal,
         tCorteLuz: tCorteLuzVal,
         tDeltaExt: tDeltaExtVal,
         tDeltaSaida: tDeltaSaidaVal,
-        tSifaoPosAc: tSifaoPosAcVal,
         tSifaoTempMin: tSifaoTempMinVal,
         uGuardaCorte: uGuardaCorteVal,
         uRetornoAlvo: uRetornoAlvoVal,
@@ -534,9 +476,6 @@ async function mudarFase(f) {
     atualizarBotoesFase(f, true);
     const valFaseEl = document.getElementById('valFase');
     if (valFaseEl) valFaseEl.textContent = (mapaReverso[f] || "Fase " + f) + " ⏳";
-    sincronizarUiMetaAr();
-    sincronizarUiSifaoRetorno();
-    sincronizarUiSifaoDelta();
     
     // Se o usuário selecionou Standby, desliga imediatamente os relés visuais automáticos:
     if (f === 0) {

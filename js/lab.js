@@ -851,7 +851,7 @@ const TWIN_EQUIP_INFO = {
     exaust: {
         titulo: '🌪️ Exaustor Superior',
         rele: 'exaust',
-        desc: 'Empurra ar do quarto para dentro da estufa (Sifão Pós-AC e FAE), saindo pelo duto inferior.'
+        desc: 'Empurra ar do quarto para dentro da estufa durante o pulso programado do exaustor.'
     },
     vento: {
         titulo: '🌀 Ventilador Interno',
@@ -1091,7 +1091,7 @@ function renderSeguranca360() {
         item(true, 'Corte Anti-Congelamento', `${hv.tCongela ?? 15.0}°C`),
         item(true, 'Corte de Luz por Calor', `${hv.tCorteLuz ?? 34.0}°C`),
         item(true, 'Limite Contínuo do AC', `${hv.tMaxRun ?? 45} min`),
-        item(true, 'Guarda de Umidade Pós-AC', `${hv.uGuardaCorte ?? 88}% (Pós-AC: ${hv.tSifaoPosAc ?? 15} min)`)
+        item(true, 'Guarda de Umidade', `${hv.uGuardaCorte ?? 88}%`)
     ].join('');
 
     const itemExpandivel = (id, ok, label, val, linhasHtml) => {

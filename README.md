@@ -1,6 +1,6 @@
-# 🍄 Grow do Txai — Sistema Inteligente de Automação IoT (v1.7.3 / FW v465)
+# 🍄 Grow do Txai — Sistema Inteligente de Automação IoT (v1.7.4 / FW v466)
 
-[![Release v1.7.3](https://img.shields.io/badge/Release-v1.7.3%20(FW%20v465)-gold?style=for-the-badge&logo=target)](https://github.com/gabrielweb7/MyNiceGrow)
+[![Release v1.7.4](https://img.shields.io/badge/Release-v1.7.4%20(FW%20v466)-gold?style=for-the-badge&logo=target)](https://github.com/gabrielweb7/MyNiceGrow)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32--C3%20%2F%20ESP32--S3%20Dual--Board-brightgreen?style=for-the-badge&logo=espressif)](https://www.espressif.com/)
 [![Firmware](https://img.shields.io/badge/Firmware-Arduino%20%2F%20C%2B%2B%20%2B%20Dual--Bank%20OTA-blue?style=for-the-badge&logo=arduino)](https://www.arduino.cc/)
 [![FreeRTOS](https://img.shields.io/badge/RTOS-FreeRTOS%20Watchdog-red?style=for-the-badge&logo=freertos)](https://www.freertos.org/)
@@ -85,11 +85,12 @@ Para gerar o binário de produção de forma rápida e precisa sem depender de c
 
 ---
 
-## ❄️ Lógica Térmica do Ar Condicionado (HVAC) & Sifão Pós-AC
+## ❄️ Lógica Térmica do Ar Condicionado (HVAC)
 * **Partida Automática:** Aciona quando `tempInt >= pf.tempMax` (ex: `29°C` na Pinagem ou `28°C` na Frutificação).
 * **Pós-Resfriamento de Fixação (`tPosMeta`):** Ao atingir a meta (`tempInt < pf.tempMax`), mantém o ar ligado pelo tempo configurado no painel (padrão **5 minutos**) para estabilizar a temperatura antes de desligar.
-* **Sifão Térmico em Ondas Pós-AC (`v444`):** Durante o AC e após o desligamento pela janela configurável (`tSifaoPosAc`, padrão `15 min`), enquanto a sala estiver mais fria (`tDeltaExt`, padrão `0.4°C`, com histerese de saída `tDeltaSaida`, padrão `0.1°C`, e piso mínimo `tSifaoTempMin`, padrão `22.0°C`), o exaustor suga o ar frio acumulado em ondas: ao atingir o piso de umidade (`uGuardaCorte`, padrão `90.0%`), pausa o Sifão e força reidratação rápida até recuperar a **Umidade Alvo da fase** (`uRetornoAlvo = 1`, ou `%` manual em `uGuardaRetorno`), repetindo novas ondas enquanto houver frio disponível.
-* **Proteção Anti-Ciclo Curto do Compressor:** O compressor respeita repouso mínimo obrigatório de **3 minutos** entre desligamento e religamento — **inclusive após reinicializações (`bootTime`)** — e mínimo de **1 minuto** ligado.
+* **Exaustor:** Opera somente no pulso pós-ciclo configurado em cada fase; o AC não cria uma exaustão adicional.
+* **Intervalo entre ciclos do AC:** Configurável no painel de **0 a 180 minutos** (padrão: **60 minutos**), contado desde o desligamento real do compressor. O intervalo é persistido após reinicialização; `0` mantém a proteção mínima de 3 minutos. O AC forçado manualmente continua sendo um comando explícito.
+* **Proteção do compressor:** Mínimo de **3 minutos** desligado e **1 minuto** ligado, além do intervalo configurável entre ciclos automáticos.
 * **Trava Anti-Congelamento (`tCongela`):** Desliga imediatamente se `tempInt <= tCongela` (configurável no painel; padrão 15.0°C).
 * **Pausa de Segurança (`tMaxRun`):** Descanso preventivo de 10 min se operar continuamente além do limite configurado (padrão 45 min; configurável no painel).
 
@@ -414,11 +415,10 @@ Instale através de **Ferramentas > Gerenciar Bibliotecas** (*Ctrl + Shift + I*)
 
 ## 🤖 Diretrizes para Desenvolvedores & Futuras IAs
 
-1. **ESTRATÉGIA DE HISTERESE DO AC, UMIDADE & SIFÃO PÓS-AC (`v445`):**
+1. **ESTRATÉGIA DE HISTERESE DO AC E UMIDADE (`v445`):**
    - **Histerese de Desligamento do AC (`tHistereseAr`):** Configurável em **Configurações -> AC & Proteções** (`0.0°C–5.0°C`, padrão `1.0°C`), define quanto abaixo da `Temp. Máxima (tX)` o AC deve resfriar antes de iniciar o `tPosMeta` (`0–60 min`, `0 = desliga na hora`). Ex.: `tX = 28.0°C` e `tHistereseAr = 1.0°C` ➔ Liga em `>= 28.0°C` e só inicia contagem/desligamento abaixo de `27.0°C` (limitado acima de `tCongela + 0.2°C`).
    - A meta base da fase (`uA`) permanece alta (ex.: `95%–99%`), com névoa na brisa (`vU = 1`).
-   - Durante o **Sifão Térmico (AC + Pós-AC)**, todos os limiares são dinâmicos e editáveis em **Configurações -> AC & Proteções**: `uGuardaCorte` (padrão `90.0%`), `uRetornoAlvo` (padrão `1` = seguir `Umidade Alvo` da fase) / `uGuardaRetorno` manual, `tSifaoPosAc` (padrão `15 min`), `tDeltaExt` (padrão `0.4°C`), `tDeltaSaida` (padrão `0.1°C`) e `tSifaoTempMin` (padrão `22.0°C`).
-   - Quando a umidade cai abaixo de `uGuardaCorte`, o Sifão pausa sem bloquear FAE programado e reidrata rapidamente até recuperar a `Umidade Alvo`, nunca operando exaustor e umidificador ao mesmo tempo.
+   - O exaustor segue a sequência configurada por fase: ciclo interno, pausa e pulso de exaustão. Ajustes do AC não criam um pulso extra nem interrompem essa ordem.
 2. **Placa Ativa & Janela do Gráfico:**
    - A placa física em produção é o **ESP32-C3 SuperMini** (RISC-V). Nunca envie binário de ESP32-S3 para a rota da C3.
    - O gráfico padrão de 24h usa janela contínua (`ORDER BY id DESC LIMIT ...`), agrupada estritamente em 1 registro por minuto, com retenção configurada em 30 dias (`DIAS_RETENCAO_TELEMETRIA`).
@@ -426,7 +426,7 @@ Instale através de **Ferramentas > Gerenciar Bibliotecas** (*Ctrl + Shift + I*)
 4. **Segurança Biológica & Hardware Inviolável:**
    - **Não reintroduza** o desarme automático do umidificador por timeout (`rUmid = 2`): foi removido intencionalmente pelo usuário.
    - Nunca remova o corte térmico de emergência da lâmpada (`tCorteLuz`, configurável no painel, padrão `34°C`) nem a trava diurna da luz (`08h00–19h59` em modo `AUTO`).
-   - Respeite sempre a proteção anti-ciclo curto do compressor do AC (`3 min` repouso mínimo / `1 min` ligado mínimo) e a trava anti-congelamento (`tCongela`).
+   - Respeite sempre o intervalo configurável entre ciclos automáticos do AC (padrão `60 min`), a proteção mínima do compressor (`3 min` desligado / `1 min` ligado) e a trava anti-congelamento (`tCongela`).
 5. **Sincronia das Camadas:**
    - Mantenha sempre idênticos `esp32c3.ino` e `esp32c3/esp32c3.ino`.
    - Ao gerar nova versão OTA, atualize `FW_VERSION`, compile para `esp32:esp32:esp32c3:PartitionScheme=min_spiffs`, copie o `.bin` para `grow.alquimistasmagicos.com.br/build/esp32.esp32.esp32c3/esp32c3.ino.bin` + `grow.alquimistasmagicos.com.br/build/versoes/vXXX_esp32c3.bin`, e atualize `build/version.json` e `grow.alquimistasmagicos.com.br/build/version.json`.

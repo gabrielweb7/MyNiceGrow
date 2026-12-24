@@ -150,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
 
-        // Sanitiza parâmetros de HVAC, Sifão Térmico Pós-AC e Travas de Segurança
+        // Sanitiza parâmetros de HVAC e Travas de Segurança
         $srcHvac = isset($decoded['hvac']) && is_array($decoded['hvac']) ? $decoded['hvac'] : [];
         $tDeltaExt = round($clampNum($srcHvac['tDeltaExt'] ?? null, 0.1, 5.0, 0.4), 1);
         $tDeltaSaida = round($clampNum($srcHvac['tDeltaSaida'] ?? null, 0.0, 2.0, 0.1), 1);
@@ -165,10 +165,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "tHistereseAr" => round($clampNum($srcHvac['tHistereseAr'] ?? null, 0.0, 5.0, 1.0), 1),
             "tPosMeta" => (int)round($clampNum($srcHvac['tPosMeta'] ?? null, 0, 60, 5)),
             "tMaxRun" => (int)round($clampNum($srcHvac['tMaxRun'] ?? null, 10, 180, 45)),
+            "tIntervaloMinAr" => (int)round($clampNum($srcHvac['tIntervaloMinAr'] ?? null, 0, 180, 60)),
             "tCorteLuz" => round($clampNum($srcHvac['tCorteLuz'] ?? null, 25.0, 45.0, 34.0), 1),
             "tDeltaExt" => $tDeltaExt,
             "tDeltaSaida" => $tDeltaSaida,
-            "tSifaoPosAc" => (int)round($clampNum($srcHvac['tSifaoPosAc'] ?? null, 0, 60, 15)),
             "tSifaoTempMin" => round($clampNum($srcHvac['tSifaoTempMin'] ?? null, 15.0, 30.0, 22.0), 1),
             "uGuardaCorte" => $uGuardaCorte,
             "uRetornoAlvo" => $uRetornoAlvo,
