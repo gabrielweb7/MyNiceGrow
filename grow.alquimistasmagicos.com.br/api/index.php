@@ -60,6 +60,21 @@ function caminhoBinFirmware($boardModel) {
     return $melhor;
 }
 
+// A placa compara este valor numérico com FW_VERSION; não use mtime como versão.
+function versaoNumFirmwareNuvem() {
+    $candidatos = [
+        __DIR__ . '/../build/version.json',
+        __DIR__ . '/../../build/version.json'
+    ];
+    foreach ($candidatos as $arquivo) {
+        if (!is_file($arquivo)) continue;
+        $dados = json_decode((string)@file_get_contents($arquivo), true);
+        if (!is_array($dados) || empty($dados['versao'])) continue;
+        if (preg_match('/^v?(\\d+)$/i', trim((string)$dados['versao']), $m)) return (int)$m[1];
+    }
+    return 0;
+}
+
 // Grava em disco apenas quando o conteúdo realmente mudou (reduz I/O em ~90%)
 function escreverSeMudou($arquivo, $conteudo) {
     $atual = @file_get_contents($arquivo);
@@ -101,8 +116,8 @@ function garantirTabelaConfig($conn) {
     $check = $conn->query("SELECT valor FROM config_sistema WHERE chave = 'clima'");
     if ($check && $check->num_rows === 0) {
         $padrao = json_encode([
-            "1" => ["tX" => 28.0, "uA" => 95.0, "uN" => 95.0, "uX" => 95.0, "fO" => 1, "fF" => 40, "vO" => 1, "vF" => 2, "vU" => 1],
-            "2" => ["tX" => 29.0, "uA" => 92.0, "uN" => 92.0, "uX" => 92.0, "fO" => 2, "fF" => 25, "vO" => 1, "vF" => 2, "vU" => 1]
+            "1" => ["tX" => 28.0, "uA" => 95.0, "uN" => 95.0, "uX" => 95.0, "fO" => 1, "fF" => 40, "eO" => 1, "vO" => 1, "vF" => 2, "vU" => 1],
+            "2" => ["tX" => 29.0, "uA" => 92.0, "uN" => 92.0, "uX" => 92.0, "fO" => 2, "fF" => 25, "eO" => 2, "vO" => 1, "vF" => 2, "vU" => 1]
         ]);
         $t = time();
         $stmtPadrao = $conn->prepare("INSERT INTO config_sistema (chave, valor, atualizado_em) VALUES ('clima', ?, ?)");
@@ -349,8 +364,8 @@ if ($method === 'POST') {
     // evitando loops infinitos de re-gravação ou reversão acidental de Rollback Dual-Bank.
     $boardModel = file_exists(__DIR__ . '/board_model.txt') ? file_get_contents(__DIR__ . '/board_model.txt') : 'ESP32-C3';
     $arquivo_bin = caminhoBinFirmware($boardModel);
-    $mtimeBin = $arquivo_bin ? (int)filemtime($arquivo_bin) : 0;
-    $resposta['versao_nuvem'] = !empty($resposta['comando_ota']) ? $mtimeBin : 0;
+    $versaoNuvem = ($arquivo_bin && filesize($arquivo_bin) > 0) ? versaoNumFirmwareNuvem() : 0;
+    $resposta['versao_nuvem'] = !empty($resposta['comando_ota']) ? $versaoNuvem : 0;
     
     echo json_encode($resposta);
 } 

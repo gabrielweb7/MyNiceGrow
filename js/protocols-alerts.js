@@ -137,23 +137,14 @@ function atualizarStatusProtocolos(ultimo) {
             }
         }
     } else if (rExaust === 1) {
-        const fOnM = cfg && cfg.fO !== undefined ? parseInt(cfg.fO, 10) : 2;
-        const fOffM = cfg && cfg.fF !== undefined ? parseInt(cfg.fF, 10) : 40;
-        const agoraSegSt = Math.floor(Date.now() / 1000);
-        const cycSec = (fOnM + fOffM) * 60;
-        const emFaeSt = (fOnM > 0 && (fOffM === 0 || (cycSec > 0 && (agoraSegSt % cycSec) < (fOnM * 60))));
-        if (emFaeSt) {
-            status = "💨 Troca de Ar (FAE)";
-            desc = "Expulsando o CO2 acumulado e trazendo oxigênio fresco conforme o ciclo programado.";
-            cor = "text-teal-400";
-        } else if (emFaixaEvap && !isNaN(tE) && tE > (tI - tDeltaSaidaCfg)) {
+        if (emFaixaEvap && !isNaN(tE) && tE > (tI - tDeltaSaidaCfg)) {
             status = "💧🌀 Pré-Resfriamento Evaporativo (Onda Seca)";
             desc = `Evaporando umidade acumulada antes de ligar o AC (Int: ${tI.toFixed(1)}°C).`;
             cor = "text-emerald-300";
         } else {
-            status = "❄️💨 Pós-AC: Puxando Ar Frio";
-            desc = "Aproveitando o ar frio residual do quarto após o desligamento do AC com guarda contínua de umidade.";
-            cor = "text-cyan-300";
+            status = "💨 Exaustão após ciclo interno";
+            desc = "O ciclo interno e a pausa terminaram; o exaustor está cumprindo o pulso configurado.";
+            cor = "text-teal-400";
         }
     } else if (rVento === 1) {
         if (rUmid === 1) {
@@ -285,18 +276,15 @@ function atualizarTimersProtocolo() {
     if (faseLimpa === "Pinagem") cId = "1";
     else if (faseLimpa === "Frutificacao") cId = "2";
 
-    const cfg = (typeof configClima !== 'undefined' && configClima[cId]) ? configClima[cId] : { fO: 2, fF: 40, vO: 1, vF: 2 };
+    const cfg = (typeof configClima !== 'undefined' && configClima[cId]) ? configClima[cId] : { eO: 2, vO: 1, vF: 2, vU: 1 };
     const numCfg = (val, def) => {
         const n = parseInt(val, 10);
         return Number.isFinite(n) ? Math.max(0, n) : def;
     };
-    const faeOnSec = numCfg(cfg.fO, 2) * 60;
-    const faeOffSec = numCfg(cfg.fF, 30) * 60;
-    const cicloFaeSec = faeOnSec + faeOffSec;
+    const exaustMin = numCfg(cfg.eO !== undefined ? cfg.eO : cfg.fO, 2);
 
     const ventoOnSec = numCfg(cfg.vO, 1) * 60;
     const ventoOffSec = numCfg(cfg.vF, 2) * 60;
-    const cicloVentoSec = ventoOnSec + ventoOffSec;
 
     // Telemetria real dos relés confirmada diretamente pela placa ESP32
     const rExaust = parseInt(ultimo.rele_exaust);
@@ -306,71 +294,30 @@ function atualizarTimersProtocolo() {
     const lblFae = document.getElementById('lblFae');
     const lblBrisa = document.getElementById('lblBrisa');
 
-    const agoraSeg = Math.floor(Date.now() / 1000);
-
-    // Sincronia de Renovação de Ar (FAE)
+    // Etapa atual observada na telemetria. O exaustor não usa relógio próprio.
     if (rExaust === 1) {
-        if (faeOnSec > 0 && faeOffSec === 0) {
-            if (lblFae) lblFae.textContent = '💨 FAE Ativo:';
-            elFae.innerHTML = `<span class="text-emerald-400 font-bold animate-pulse">● Renovação Contínua</span>`;
-        } else {
-            const momentoFae = cicloFaeSec > 0 ? (agoraSeg % cicloFaeSec) : 0;
-            const emJanelaFae = (faeOnSec > 0 && momentoFae < faeOnSec);
-            if (emJanelaFae) {
-                if (lblFae) lblFae.textContent = '💨 FAE Ativo:';
-                const restFae = Math.max(1, faeOnSec - momentoFae);
-                elFae.innerHTML = `<span class="text-emerald-400 font-bold animate-pulse">● Renovando Ar (~${formatarMinSeg(restFae)})</span>`;
-            } else {
-                if (lblFae) lblFae.textContent = '🌬️ Exaustor:';
-                elFae.innerHTML = `<span class="text-cyan-300 font-bold animate-pulse">● Puxando Ar Frio</span>`;
-            }
-        }
-    } else if (faeOnSec === 0) {
-        if (lblFae) lblFae.textContent = '💨 FAE:';
-        elFae.textContent = 'Desativado';
-    } else if (faeOffSec === 0) {
-        if (lblFae) lblFae.textContent = '💨 FAE:';
-        elFae.textContent = 'Contínuo (aguard.)';
+        if (lblFae) lblFae.textContent = '💨 Etapa:';
+        elFae.innerHTML = `<span class="text-emerald-400 font-bold animate-pulse">● Exaustor pós-ciclo (${exaustMin} min configurados)</span>`;
+    } else if (rVento === 1 || rUmid === 1) {
+        if (lblFae) lblFae.textContent = '💨 Próxima etapa:';
+        elFae.textContent = `Pausa (${ventoOffSec / 60} min), depois exaustor (${exaustMin} min)`;
     } else {
-        if (lblFae) lblFae.textContent = '💨 Próximo FAE:';
-        const momentoFae = agoraSeg % cicloFaeSec;
-        const proxFae = cicloFaeSec - momentoFae;
-        elFae.textContent = `em ~${formatarMinSeg(proxFae)}`;
+        if (lblFae) lblFae.textContent = '💨 Próxima etapa:';
+        elFae.textContent = `Exaustor (${exaustMin} min) após a pausa`;
     }
 
     // Sincronia da Brisa Interna (Ventilador)
     if (rVento === 1) {
         if (lblBrisa) lblBrisa.textContent = '🌀 Brisa Ativa:';
-        if (ventoOnSec > 0 && ventoOffSec === 0) {
-            elBri.innerHTML = `<span class="text-cyan-400 font-bold animate-pulse">● Soprando (Contínuo)</span>`;
-        } else {
-            const momentoVento = cicloVentoSec > 0 ? (agoraSeg % cicloVentoSec) : 0;
-            if (ventoOnSec > 0 && momentoVento < ventoOnSec) {
-                const restVento = Math.max(1, ventoOnSec - momentoVento);
-                elBri.innerHTML = `<span class="text-cyan-400 font-bold animate-pulse">● Soprando (~${formatarMinSeg(restVento)})</span>`;
-            } else {
-                elBri.innerHTML = `<span class="text-cyan-400 font-bold animate-pulse">● Soprando (Umidade/Defesa)</span>`;
-            }
-        }
-    } else if (ventoOnSec === 0) {
-        if (lblBrisa) lblBrisa.textContent = '🌀 Brisa Interna:';
-        elBri.textContent = 'Desativada';
-    } else if (ventoOffSec === 0) {
-        if (lblBrisa) lblBrisa.textContent = '🌀 Brisa Interna:';
-        elBri.textContent = 'Contínua (aguard.)';
+        elBri.innerHTML = `<span class="text-cyan-400 font-bold animate-pulse">● Ciclo interno ligado (${ventoOnSec / 60} min)</span>`;
     } else {
-        if (lblBrisa) lblBrisa.textContent = '🌀 Próxima Brisa:';
-        const momentoVento = agoraSeg % cicloVentoSec;
-        const proxVento = cicloVentoSec - momentoVento;
-        elBri.textContent = `em ~${formatarMinSeg(proxVento)}`;
+        if (lblBrisa) lblBrisa.textContent = '🌀 Ciclo interno:';
+        elBri.textContent = `Pausa (${ventoOffSec / 60} min) antes do exaustor`;
     }
 
     // Ação Geral em Tempo Real (Pill 1)
     if (rExaust === 1) {
-        const emJanelaFaeAgora = (faeOnSec > 0 && (faeOffSec === 0 || (cicloFaeSec > 0 && (agoraSeg % cicloFaeSec) < faeOnSec)));
-        elAcao.innerHTML = emJanelaFaeAgora
-            ? `<span class="text-teal-300 font-bold">Troca de Ar (FAE)</span>`
-            : `<span class="text-cyan-300 font-bold">Sifão de Ar Frio</span>`;
+        elAcao.innerHTML = `<span class="text-teal-300 font-bold">Exaustão pós-ciclo</span>`;
     } else if (rVento === 1) {
         const msg = (rUmid === 1) ? 'Brisa com Névoa' : 'Brisa Preventiva';
         elAcao.innerHTML = `<span class="text-cyan-300 font-bold">${msg}</span>`;

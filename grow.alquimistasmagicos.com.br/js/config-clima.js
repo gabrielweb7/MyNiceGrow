@@ -147,8 +147,8 @@ function atualizarDadosViewConfig() {
 
 let usuarioTrocouSelConfigFase = false;
 let configClima = {
-    "1": { tX: 28.0, uA: 95.0, uN: 95.0, uX: 95.0, fO: 1, fF: 40, vO: 1, vF: 2, vU: 1 },
-    "2": { tX: 29.0, uA: 92.0, uN: 92.0, uX: 92.0, fO: 2, fF: 25, vO: 1, vF: 2, vU: 1 }
+    "1": { tX: 28.0, uA: 95.0, uN: 95.0, uX: 95.0, fO: 1, fF: 40, eO: 1, vO: 1, vF: 2, vU: 1 },
+    "2": { tX: 29.0, uA: 92.0, uN: 92.0, uX: 92.0, fO: 2, fF: 25, eO: 2, vO: 1, vF: 2, vU: 1 }
 };
 
 async function fetchConfigClima() {
@@ -308,8 +308,9 @@ function carregarFormClima() {
         document.getElementById('cfgTx').value = cfg.tX;
         let uAlvo = cfg.uA !== undefined ? cfg.uA : (cfg.uN !== undefined ? cfg.uN : 95.0);
         document.getElementById('cfgUa').value = uAlvo;
-        document.getElementById('cfgFo').value = cfg.fO;
-        document.getElementById('cfgFf').value = cfg.fF;
+        // Migração compatível: até a primeira gravação, reaproveita a duração
+        // legada de FAE como pulso pós-ciclo, sem alterar fO/fF usados pelo FW antigo.
+        document.getElementById('cfgFo').value = cfg.eO !== undefined ? cfg.eO : cfg.fO;
         document.getElementById('cfgVo').value = cfg.vO !== undefined ? cfg.vO : 1;
         document.getElementById('cfgVf').value = cfg.vF !== undefined ? cfg.vF : 2;
         document.getElementById('cfgVu').checked = cfg.vU !== undefined ? (cfg.vU == 1) : true;
@@ -339,13 +340,11 @@ async function salvarFormClima() {
     };
     const defTx = (f === "1") ? 28.0 : 29.0;
     const defUa = (f === "1") ? 95.0 : 92.0;
-    const defFo = (f === "1") ? 1 : 2;
-    const defFf = (f === "1") ? 40 : 25;
+    const defExaust = (f === "1") ? 1 : 2;
 
     let tXVal = Math.round(clampVal(document.getElementById('cfgTx').value, 15.0, 35.0, defTx) * 10) / 10;
     let uAlvoVal = Math.round(clampVal(document.getElementById('cfgUa').value, 40.0, 99.0, defUa) * 10) / 10;
-    let fOVal = Math.round(clampVal(document.getElementById('cfgFo').value, 0, 1440, defFo));
-    let fFVal = Math.round(clampVal(document.getElementById('cfgFf').value, 0, 1440, defFf));
+    let eOVal = Math.round(clampVal(document.getElementById('cfgFo').value, 0, 1440, defExaust));
     let vOVal = Math.round(clampVal(document.getElementById('cfgVo').value, 0, 1440, 1));
     let vFVal = Math.round(clampVal(document.getElementById('cfgVf').value, 0, 1440, 2));
 
@@ -369,8 +368,7 @@ async function salvarFormClima() {
     // Atualiza os inputs na tela caso algum valor tenha sido corrigido pelo clamp
     document.getElementById('cfgTx').value = tXVal;
     document.getElementById('cfgUa').value = uAlvoVal;
-    document.getElementById('cfgFo').value = fOVal;
-    document.getElementById('cfgFf').value = fFVal;
+    document.getElementById('cfgFo').value = eOVal;
     document.getElementById('cfgVo').value = vOVal;
     document.getElementById('cfgVf').value = vFVal;
     if (document.getElementById('cfgTCongela')) document.getElementById('cfgTCongela').value = tCongelaVal;
@@ -389,8 +387,7 @@ async function salvarFormClima() {
     configClima[f].uA = uAlvoVal;
     configClima[f].uN = uAlvoVal; // retrocompatibilidade
     configClima[f].uX = uAlvoVal; // retrocompatibilidade
-    configClima[f].fO = fOVal;
-    configClima[f].fF = fFVal;
+    configClima[f].eO = eOVal;
     configClima[f].vO = vOVal;
     configClima[f].vF = vFVal;
     configClima[f].vU = document.getElementById('cfgVu').checked ? 1 : 0;
@@ -675,12 +672,12 @@ function renderizarInfoFase(faseNome, isPendente = false) {
             desc = 'Sistema em repouso absoluto. Nenhum relé será acionado pelo algoritmo automático. Ideal para higienização da estufa e manutenção dos equipamentos.';
             break;
         case 'Pinagem':
-            icon = '🍄'; temp = `Máx ${configClima["1"].tX} °C`; umid = `Alvo ${configClima["1"].uA || configClima["1"].uN || 95}%`; fae = `${configClima["1"].fO} min ON / ${configClima["1"].fF} min OFF`;
+            icon = '🍄'; temp = `Máx ${configClima["1"].tX} °C`; umid = `Alvo ${configClima["1"].uA || configClima["1"].uN || 95}%`; fae = `${configClima["1"].eO ?? configClima["1"].fO} min após ciclo`;
             vento = formatVento(configClima["1"]);
             desc = 'Foco total em induzir o micélio a formar primórdios (alfinetes). Exige altíssima umidade e oxigenação constante para simular o orvalho do amanhecer.';
             break;
         case 'Frutificacao':
-            icon = '🌳'; temp = `Máx ${configClima["2"].tX} °C`; umid = `Alvo ${configClima["2"].uA || configClima["2"].uN || 92}%`; fae = `${configClima["2"].fO} min ON / ${configClima["2"].fF} min OFF`;
+            icon = '🌳'; temp = `Máx ${configClima["2"].tX} °C`; umid = `Alvo ${configClima["2"].uA || configClima["2"].uN || 92}%`; fae = `${configClima["2"].eO ?? configClima["2"].fO} min após ciclo`;
             vento = formatVento(configClima["2"]);
             desc = 'Umidade levemente reduzida para permitir que o suor na pele do cogumelo evapore, o que força as paredes celulares a puxar água do bolo e crescer.';
             break;

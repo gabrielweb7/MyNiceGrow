@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v460 (Anti-WDT TLS Handshake, Anti-Congela com Histerese & AC Seguro em Falha SHT30)
+//  Versão Atual: v461 (Ciclos sequenciais de ventilação, pausa e exaustão pós-ciclo)
 // ============================================================
 
-#define FW_VERSION 460
+#define FW_VERSION 461
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -14,15 +14,14 @@
 #include <DHT.h>
 #include <esp32-hal-rgb-led.h>
 #include <WiFi.h>
-#include <WiFiManager.h>
 #include <WebServer.h>
-#include <ESPmDNS.h>
 #include <ArduinoOTA.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>  // Nuvem
 #include <HTTPUpdate.h>  // Atualização Remota via Web (OTA)
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <esp_random.h>
 #include <esp_system.h>
 #include <LittleFS.h>  // Datalogger Offline
 #include <time.h>
@@ -143,12 +142,29 @@ struct PerfilClimatico {
   bool ventoComUmid;
 };
 
+enum EtapaCicloVentilacao : uint8_t {
+  CICLO_VENTO_UMIDADE = 0,
+  CICLO_PAUSA_INTERNA = 1,
+  CICLO_EXAUSTAO = 2
+};
+
+struct EstadoCicloVentilacao {
+  EtapaCicloVentilacao etapa = CICLO_VENTO_UMIDADE;
+  unsigned long inicioEtapaMs = 0;
+  FaseCultivo fase = FASE_STANDBY;
+  bool inicializado = false;
+  bool pedidoSifaoPendente = false;
+  bool exaustaoPausada = false;
+  unsigned long inicioPausaExaustaoMs = 0;
+};
+
+EstadoCicloVentilacao cicloVentilacao;
+
 // ============================================================
 //  OBJETOS E GLOBAIS
 // ============================================================
 Adafruit_SHT31 sht30 = Adafruit_SHT31();
 DHT dht(PIN_DHT, TIPO_DHT);
-WiFiManager wm;
 WebServer server(80);
 Preferences prefs;
 
@@ -281,6 +297,82 @@ void carregarPerfisNVS() {
 PerfilClimatico obterPerfil(FaseCultivo f) {
   if (f >= 0 && f <= 4) return perfis[f];
   return perfis[0];
+}
+
+void reiniciarCicloVentilacao(unsigned long agora, FaseCultivo fase) {
+  cicloVentilacao.etapa = CICLO_VENTO_UMIDADE;
+  cicloVentilacao.inicioEtapaMs = agora;
+  cicloVentilacao.fase = fase;
+  cicloVentilacao.inicializado = true;
+  cicloVentilacao.pedidoSifaoPendente = false;
+  cicloVentilacao.exaustaoPausada = false;
+  cicloVentilacao.inicioPausaExaustaoMs = 0;
+}
+
+void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const PerfilClimatico& pf,
+                             bool pausarExaustao, bool pedirSifao,
+                             bool& ventoLigado, bool& umidificadorLigado, bool& exaustorLigado) {
+  ventoLigado = false;
+  umidificadorLigado = false;
+  exaustorLigado = false;
+
+  if (fase == FASE_STANDBY || fase == FASE_SECAGEM) {
+    if (!cicloVentilacao.inicializado || cicloVentilacao.fase != fase) reiniciarCicloVentilacao(agora, fase);
+    return;
+  }
+  if (!cicloVentilacao.inicializado || cicloVentilacao.fase != fase) {
+    reiniciarCicloVentilacao(agora, fase);
+  }
+  if (pedirSifao) cicloVentilacao.pedidoSifaoPendente = true;
+
+  if (cicloVentilacao.etapa == CICLO_EXAUSTAO) {
+    if (pausarExaustao && !cicloVentilacao.exaustaoPausada) {
+      cicloVentilacao.exaustaoPausada = true;
+      cicloVentilacao.inicioPausaExaustaoMs = agora;
+    } else if (!pausarExaustao && cicloVentilacao.exaustaoPausada) {
+      cicloVentilacao.inicioEtapaMs += agora - cicloVentilacao.inicioPausaExaustaoMs;
+      cicloVentilacao.exaustaoPausada = false;
+      cicloVentilacao.inicioPausaExaustaoMs = 0;
+    }
+  }
+
+  // Usa sempre a duração atual da etapa ancorada no seu início real. Ao salvar uma
+  // config, ela pode encurtar/estender a etapa em curso sem reiniciar o ciclo.
+  for (uint8_t saltos = 0; saltos < 3; saltos++) {
+    unsigned long duracao = 0;
+    if (cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) duracao = pf.ventoOnMs;
+    else if (cicloVentilacao.etapa == CICLO_PAUSA_INTERNA) duracao = pf.ventoOffMs;
+    else duracao = pf.exaustOnMs;
+
+    bool sifaoPendenteSemPulsoProgramado = (cicloVentilacao.etapa == CICLO_EXAUSTAO &&
+                                             cicloVentilacao.pedidoSifaoPendente && duracao == 0);
+    if (sifaoPendenteSemPulsoProgramado) duracao = 60000UL;
+
+    if (cicloVentilacao.etapa == CICLO_EXAUSTAO && pausarExaustao) break;
+    if (duracao > 0 && (unsigned long)(agora - cicloVentilacao.inicioEtapaMs) < duracao) break;
+
+    if (cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
+      cicloVentilacao.etapa = CICLO_PAUSA_INTERNA;
+      cicloVentilacao.inicioEtapaMs = agora;
+    } else if (cicloVentilacao.etapa == CICLO_PAUSA_INTERNA) {
+      cicloVentilacao.etapa = CICLO_EXAUSTAO;
+      cicloVentilacao.inicioEtapaMs = agora;
+    } else {
+      cicloVentilacao.etapa = CICLO_VENTO_UMIDADE;
+      cicloVentilacao.inicioEtapaMs = agora;
+      cicloVentilacao.pedidoSifaoPendente = false;
+    }
+  }
+
+  if (cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
+    ventoLigado = pf.ventoOnMs > 0;
+    umidificadorLigado = ventoLigado && pf.ventoComUmid;
+  } else if (cicloVentilacao.etapa == CICLO_EXAUSTAO) {
+    bool pedidoPendente = cicloVentilacao.pedidoSifaoPendente;
+    if (!pausarExaustao && (pf.exaustOnMs > 0 || pedidoPendente)) {
+      exaustorLigado = true;
+    }
+  }
 }
 String formatUptime(unsigned long ms) {
   unsigned long s = ms / 1000;
@@ -652,7 +744,9 @@ void enviarNuvem(unsigned long agora) {
               unsigned long fF = cfg[key].containsKey("fF") ? clampMin(cfg[key]["fF"].as<long>(), 1440UL, defFf) : defFf;
               unsigned long vO = cfg[key].containsKey("vO") ? clampMin(cfg[key]["vO"].as<long>(), 1440UL, 1UL) : 1UL;
               unsigned long vF = cfg[key].containsKey("vF") ? clampMin(cfg[key]["vF"].as<long>(), 1440UL, 2UL) : 2UL;
-              unsigned long eO = cfg[key].containsKey("eO") ? clampMin(cfg[key]["eO"].as<long>(), 1440UL, 2UL) : 2UL;
+              unsigned long eO = cfg[key].containsKey("eO")
+                ? clampMin(cfg[key]["eO"].as<long>(), 1440UL, fO)
+                : fO; // Migração: usa duração antiga até a configuração pós-ciclo ser salva.
               unsigned long eF = cfg[key].containsKey("eF") ? clampMin(cfg[key]["eF"].as<long>(), 1440UL, 8UL) : 8UL;
               bool vU = cfg[key].containsKey("vU") ? (cfg[key]["vU"].as<int>() == 1) : true;
 
@@ -1269,6 +1363,7 @@ void executarMotor(unsigned long agora) {
   };
 
   if (faseAtual == FASE_STANDBY) {
+    if (!cicloVentilacao.inicializado || cicloVentilacao.fase != faseAtual) reiniciarCicloVentilacao(agora, faseAtual);
     modoRefrigeracaoAtivo = false;
     tempoAlvoAtingido = 0;
     cicloAcAtivoPrev = false;
@@ -1291,6 +1386,7 @@ void executarMotor(unsigned long agora) {
     return;
   }
   if (faseAtual == FASE_SECAGEM) {
+    if (!cicloVentilacao.inicializado || cicloVentilacao.fase != faseAtual) reiniciarCicloVentilacao(agora, faseAtual);
     modoRefrigeracaoAtivo = false;
     tempoAlvoAtingido = 0;
     cicloAcAtivoPrev = false;
@@ -1314,27 +1410,7 @@ void executarMotor(unsigned long agora) {
   }
 
   PerfilClimatico pf = obterPerfil(faseAtual);
-  if (pf.faeOnMs == 0) {
-    faeLigado = false;
-  } else if (pf.faeOffMs == 0) {
-    faeLigado = true;
-  } else {
-    unsigned long cicloFae = pf.faeOnMs + pf.faeOffMs;
-    unsigned long momentoFae = agora % cicloFae;
-    time_t tnow;
-    time(&tnow);
-    if (tnow > 1600000000) {
-      momentoFae = (tnow % (cicloFae / 1000)) * 1000;
-    }
-    
-    bool novoFaeLigado = (momentoFae < pf.faeOnMs);
-    if (novoFaeLigado && !faeLigado) {
-      Serial.println("🔄 PROCESSO FAE: Iniciando renovacao de ar...");
-    } else if (!novoFaeLigado && faeLigado) {
-      Serial.println("🔄 PROCESSO FAE: Ciclo concluido (Ar Renovado).");
-    }
-    faeLigado = novoFaeLigado;
-  }
+  faeLigado = false; // A etapa FAE agora é o fim do ciclo interno, não outro relógio.
 
   // --- ESTÁGIO 1: PRÉ-RESFRIAMENTO EVAPORATIVO INTELIGENTE (ANTES DO AC) ---
   // Quando a temperatura se aproxima de pf.tempMax e o bulbo úmido da sala permite perda latente real,
@@ -1494,12 +1570,6 @@ void executarMotor(unsigned long agora) {
   bool cicloAcAtivo = (modoRefrigeracaoAtivo || (modoAr == AR_FORCADA_ON)) && (modoAr != AR_FORCADA_OFF) && !corteCongelaAtivo;
   bool acOperando = cicloAcAtivo || lastReleArCond;
 
-  // 1. A Renovação de Ar Programada (FAE)
-  // Durante o ciclo de refrigeração do AC, pausa o FAE para não desestabilizar a temperatura nem desperdiçar energia
-  if (faeLigado && !acOperando) {
-    releExaustExt = true;
-  }
-
   // 2. Sifão Térmico em Ondas (EXCLUSIVAMENTE na Janela Pós-AC)
   // O exaustor NÃO liga durante o funcionamento do AC para não derrubar a umidade nem brigar com o umidificador.
   // Assim que o AC desliga e a sala estiver fria, a janela Pós-AC abre e aproveita o ar gelado residual da sala.
@@ -1532,6 +1602,7 @@ void executarMotor(unsigned long agora) {
   // SIFÃO PÓS-AC: Inicia já durante os minutos finais do AC (Tempo Extra Após Meta) e continua após desligar
   bool emPosMetaAc = (acOperando && modoRefrigeracaoAtivo && tempoExtraRefrigeracaoMs > 0 && tempoAlvoAtingido > 0);
   bool aproveitandoArGelado = (!acOperando && emJanelaSifaoPosAc) || (emPosMetaAc && tempoSifaoPosAcMs > 0);
+  bool pedidoSifao = false;
 
   // Persiste na Flash NVS apenas em mudanças reais de estado com RTC válido (protege pós-AC/meta contra micro-reset)
   bool acAtivoDesejado = (modoRefrigeracaoAtivo && modoAr != AR_FORCADA_OFF && !corteCongelaAtivo);
@@ -1603,41 +1674,14 @@ void executarMotor(unsigned long agora) {
   sifaoPosAcAtivo = emJanelaSifaoPosAc;
   sifaoRehidratando = false;
 
-  if (aproveitandoArGelado && injecaoFriaTermoOk) {
-    if (guardaUmidadeOk) {
-      releExaustExt = true; // Onda fria: injeta o ar novo resfriado
-      sifaoExaustAtivo = true;
-    } else {
-      sifaoRehidratando = true; // Onda de névoa: pausa Sifão (sem bloquear FAE programado) para recuperar umidade até o alvo
-    }
+  if (aproveitandoArGelado && injecaoFriaTermoOk && guardaUmidadeOk) {
+    pedidoSifao = true; // Pedido enfileirado para a etapa segura de exaustão.
+  } else if (aproveitandoArGelado && injecaoFriaTermoOk) {
+    sifaoRehidratando = true; // Recupera umidade antes de enfileirar o Sifão.
   }
 
   // --- CIRCULACAO INTERNA DINAMICA & VENTO INTERNO COM NEVOA ---
   // Gira o ar internamente para evitar bolsões de CO2 pesado e, se configurado, injeta névoa viva.
-  bool brisaUmidificadora = false;
-  if (!releVentoInt) {
-    if (pf.ventoOnMs > 0) {
-      if (pf.ventoOffMs == 0) {
-        releVentoInt = true;  // 100% contínuo
-        if (pf.ventoComUmid) brisaUmidificadora = true;
-      } else {
-        unsigned long cicloVento = pf.ventoOnMs + pf.ventoOffMs;
-        if (cicloVento > 0) {
-          unsigned long momentoVento = agora % cicloVento;
-          time_t tnow;
-          time(&tnow);
-          if (tnow > 1600000000) {
-            momentoVento = (tnow % (cicloVento / 1000)) * 1000;
-          }
-          if (momentoVento < pf.ventoOnMs) {
-            releVentoInt = true;
-            if (pf.ventoComUmid) brisaUmidificadora = true;
-          }
-        }
-      }
-    }
-  }
-
   // CONTROLE DE UMIDADE ALVO ÚNICA:
   static bool umidificadorHisterese = false;
   if (humInt < alvoUmid) {
@@ -1649,7 +1693,7 @@ void executarMotor(unsigned long agora) {
   bool querLigarUmid = umidificadorHisterese;
   // Automação "Névoa na Brisa": se ativada no painel, liga o umidificador junto ao vento interno
   // mesmo que a umidade já tenha atingido o alvo/teto (bloqueado apenas se exaustor estiver aberto).
-  if (brisaUmidificadora) {
+  if (pf.ventoComUmid && cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
     querLigarUmid = true;
   }
   // Se a guarda de umidade pausou o Sifão de Ar Frio, força reidratação imediata até o limiar de retorno
@@ -1673,14 +1717,26 @@ void executarMotor(unsigned long agora) {
     }
   }
 
-  // BLOQUEIO CONTRA DESPERDÍCIO (EXAUSTOR):
-  // Sempre que o exaustor estiver ligado (FAE programado, Sifão ou Pós-AC), não injeta névoa nem liga ventilador interno
-  if (releExaustExt) {
-    releUmidific = false;
-    releVentoInt = false;
+  // Arbitragem sequencial final: o ciclo vigente decide os três atuadores em
+  // conjunto. Alterar a configuração afeta a duração restante da etapa atual.
+  EtapaCicloVentilacao etapaAntes = cicloVentilacao.etapa;
+  bool ventoSequenciado = false, umidSequenciada = false, exaustSequenciado = false;
+  executarCicloVentilacao(agora, faseAtual, pf, acOperando, pedidoSifao,
+                          ventoSequenciado, umidSequenciada, exaustSequenciado);
+  releVentoInt = ventoSequenciado;
+  releUmidific = umidSequenciada;
+  releExaustExt = exaustSequenciado;
+  if (aproveitandoArGelado && !guardaUmidadeOk && cicloVentilacao.etapa != CICLO_EXAUSTAO) {
+    releUmidific = true; // Reidrata com exaustor desligado até liberar o pedido de Sifão.
   }
-
-  if (releUmidific) releVentoInt = true;
+  faeLigado = (cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt && !cicloVentilacao.pedidoSifaoPendente);
+  sifaoExaustAtivo = (cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt && cicloVentilacao.pedidoSifaoPendente);
+  if (etapaAntes != CICLO_EXAUSTAO && cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt) {
+    Serial.println("🔄 CICLO: Vento/umidade e pausa concluídos; iniciando exaustão sequencial.");
+  }
+  if (etapaAntes == CICLO_EXAUSTAO && cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
+    Serial.println("🔄 CICLO: Exaustão concluída; iniciando novo ciclo interno.");
+  }
 
   // PROTEÇÃO ANTI-QUEIMA (FALTA D'ÁGUA) REMOVIDA A PEDIDO DO USUÁRIO.
   // O sistema não vai mais contar o tempo de umidificação nem disparar alarme.
@@ -1748,30 +1804,260 @@ void aplicarSeguranca() {
   if (tempInt >= TEMP_CRITICA) { Serial.println("⚠️ SEGURANCA: Temperatura critica atingida!"); }
 }
 
-// (DASHBOARD WEB LOCAL OMITIDO AQUI PARA ECONOMIA DE MEMORIA - MAS CONTINUA FUNCIONANDO)
-void webRoot() {
-  server.send(200, "text/plain", "Grow IA - Dashboard mudou-se para a Nuvem!");
+const IPAddress IP_PAINEL_LOCAL(192, 168, 4, 1);
+char tokenPainelLocal[25];
+const char PAINEL_LOCAL[] PROGMEM = R"GROWHTML(<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grow do Txai · Painel local</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0b1120;color:#e2e8f0}
+body{max-width:620px;margin:auto;padding:24px 16px}
+h1,h2,p{margin:0 0 10px}h1{color:#6ee7b7}h2{font-size:1.1rem}
+section,details{background:#151f32;border:1px solid #334155;border-radius:12px;padding:16px;margin:12px 0}
+.sensores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sensores section{margin:0}.sensores p{margin:0;font-variant-numeric:tabular-nums}
+label,summary{display:block;margin-bottom:8px;font-weight:600}
+form{margin:12px 0}select,input,button{font:inherit;border:1px solid #475569;border-radius:8px;padding:8px;background:#0b1120;color:inherit}
+button{background:#164e43;border-color:#6ee7b7;cursor:pointer}button:disabled{opacity:.5}
+input{width:100%;box-sizing:border-box;margin-bottom:10px}
+ul{margin:0;padding-left:20px}small,#conexao{color:#cbd5e1}
+#mensagem{min-height:1.4em;margin-top:10px}
+</style>
+<header><h1>Grow do Txai</h1><p id="conexao" role="status">Conectando à placa…</p></header>
+<main>
+<div class="sensores">
+<section><h2>Interno</h2><p id="interno">—</p></section>
+<section><h2>Externo</h2><p id="externo">—</p></section>
+</div>
+<section><h2>Controle</h2>
+<p id="modos">—</p>
+<form data-comando="fase"><label for="fase">Fase</label><select id="fase" name="valor"><option value="0">Standby</option><option value="1">Pinagem</option><option value="2">Frutificação</option><option value="4">Secagem</option></select> <button disabled>Aplicar</button></form>
+<form data-comando="luz"><label for="luz">Luz</label><select id="luz" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
+<form data-comando="ar"><label for="ar">Ar-condicionado</label><select id="ar" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
+<small>As proteções do equipamento continuam ativas.</small>
+<p id="mensagem" role="status"></p>
+</section>
+<section><h2>Relés</h2><ul id="reles"><li>—</li></ul></section>
+<section><h2>Relógio da placa</h2><p id="relogio">—</p>
+<form data-comando="hora"><button disabled>Usar hora deste aparelho</button></form></section>
+<details><summary>Conectar ao roteador</summary>
+<p>Use a rede de 2,4 GHz. Se a conexão com a placa cair, entre novamente no Wi-Fi do Grow.</p>
+<form data-comando="wifi"><label for="ssid">Nome da rede</label><input id="ssid" name="ssid" required maxlength="32">
+<label for="senha">Senha do roteador</label><input id="senha" name="senha" type="password" maxlength="64" autocomplete="new-password">
+<button disabled>Conectar</button></form></details>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const botoes=document.querySelectorAll('button');
+const fases={0:'Standby',1:'Pinagem',2:'Frutificação',4:'Secagem'};
+const modos=['Auto','Ligado manual','Desligado manual'];
+let token='', ocupado=false;
+function atualizarBotoes(){botoes.forEach(b=>b.disabled=!token||ocupado);}
+async function api(url,opcoes={}){
+  const controle=new AbortController();
+  const timeout=setTimeout(()=>controle.abort(),7000);
+  try {
+    const resposta=await fetch(url,{...opcoes,cache:'no-store',signal:controle.signal});
+    if(!resposta.ok) throw new Error(await resposta.text());
+    return await resposta.json();
+  } finally {clearTimeout(timeout);}
 }
-void webApiCmd() {
-  if (server.hasArg("f")) {
-    String v = server.arg("f");
-    FaseCultivo nova = faseAtual;
-    if (v == "0") nova = FASE_STANDBY;
-    else if (v == "P") nova = FASE_PINANDO;
-    else if (v == "F") nova = FASE_FRUTIFICACAO;
-    else if (v == "D") nova = FASE_SECAGEM;
-    setNovaFase(nova);
+function render(d){
+  const clima=(t,u)=>t===null?'Sensor sem leitura':t.toFixed(1)+' °C · '+u.toFixed(1)+'%';
+  el('conexao').textContent='Painel local · '+(d.wifi?'Roteador conectado':'Sem roteador conectado');
+  el('interno').textContent=clima(d.tI,d.uI);
+  el('externo').textContent=clima(d.tE,d.uE);
+  el('modos').textContent=fases[d.fase]+' · Luz: '+modos[d.luz]+' · Ar: '+modos[d.ar];
+  el('relogio').textContent=d.hora||'Sem hora ajustada';
+  el('reles').replaceChildren(...['Luz','Umidificador','Ventilador','Exaustor','Ar-condicionado'].map((nome,i)=>{
+    const item=document.createElement('li');
+    item.textContent=nome+' · '+(d.reles[i]?'Ligado':'Desligado');
+    return item;
+  }));
+  for(const campo of ['fase','luz','ar']){
+    if(!token) el(campo).value=d[campo];
   }
-  if (server.hasArg("l")) {
-    if (modoLuz == LUZ_AUTO) modoLuz = LUZ_FORCADA_ON;
-    else if (modoLuz == LUZ_FORCADA_ON) modoLuz = LUZ_FORCADA_OFF;
-    else modoLuz = LUZ_AUTO;
-    prefs.begin("grow", false);
-    prefs.putInt("modoLuz", (int)modoLuz);
-    prefs.end();
+  token=d.token;
+}
+async function consultar(){
+  if(!ocupado){
+    try {render(await api('/api/status'));}
+    catch {token='';el('conexao').textContent='Sem resposta da placa. Leituras anteriores podem estar desatualizadas.';}
+    atualizarBotoes();
   }
+  setTimeout(consultar,2000);
+}
+document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',async evento=>{
+  evento.preventDefault();
+  if(ocupado||!token) return;
+  ocupado=true;
+  atualizarBotoes();
+  const dados=new URLSearchParams(new FormData(form));
+  dados.set('comando',form.dataset.comando);
+  dados.set('token',token);
+  if(form.dataset.comando==='hora') dados.set('valor',Math.floor(Date.now()/1000));
+  const mensagem=el('mensagem');
+  form.append(mensagem);
+  mensagem.textContent='Enviando…';
+  try {
+    const resposta=await api('/api/cmd',{method:'POST',body:dados});
+    if(form.dataset.comando==='wifi') el('senha').value='';
+    mensagem.textContent=resposta.mensagem;
+  } catch(erro){
+    mensagem.textContent=erro.name==='AbortError'||erro instanceof TypeError
+      ?'Sem confirmação da placa. Confira o estado antes de repetir.'
+      :erro.message;
+  } finally {ocupado=false;atualizarBotoes();}
+}));
+consultar();
+</script>
+</html>)GROWHTML";
 
-  server.send(200, "text/plain", "OK");
+void gerarChaveLocal(char* chave) {
+  snprintf(chave, 25, "%08lx%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random(), (unsigned long)esp_random());
+}
+
+bool acessoPainelLocal() {
+  if (server.client().localIP() == IP_PAINEL_LOCAL && server.hostHeader() == "192.168.4.1") {
+    server.sendHeader("Cache-Control", "no-store");
+    return true;
+  }
+  server.send(403, "text/plain; charset=utf-8", "Abra http://192.168.4.1 pelo Wi-Fi do Grow.");
+  return false;
+}
+
+void webRoot() {
+  if (acessoPainelLocal()) server.send_P(200, "text/html; charset=utf-8", PAINEL_LOCAL);
+}
+
+void webStatus() {
+  if (!acessoPainelLocal()) return;
+  StaticJsonDocument<512> status;
+  status["token"] = tokenPainelLocal;
+  status["wifi"] = WiFi.status() == WL_CONNECTED;
+  status["fase"] = (int)faseAtual;
+  status["luz"] = (int)modoLuz;
+  status["ar"] = (int)modoAr;
+  status["tI"] = nullptr;
+  status["uI"] = nullptr;
+  status["tE"] = nullptr;
+  status["uE"] = nullptr;
+  if (sensorIntOk) {
+    status["tI"] = tempInt;
+    status["uI"] = humInt;
+  }
+  if (sensorExtOk) {
+    status["tE"] = tempExt;
+    status["uE"] = humExt;
+  }
+  JsonArray reles = status.createNestedArray("reles");
+  reles.add(lastReleLuz);
+  reles.add(lastReleUmidific);
+  reles.add(lastReleVento);
+  reles.add(lastReleExaust);
+  reles.add(lastReleArCond);
+  time_t instante = time(nullptr);
+  struct tm horaLocal;
+  char horario[24];
+  if (instante >= 1700000000 && localtime_r(&instante, &horaLocal) &&
+      strftime(horario, sizeof(horario), "%d/%m/%Y %H:%M", &horaLocal)) {
+    status["hora"] = horario;
+  }
+  String json;
+  serializeJson(status, json);
+  server.send(200, "application/json", json);
+}
+
+void webApiCmd() {
+  if (!acessoPainelLocal()) return;
+  if (server.arg("token") != tokenPainelLocal) {
+    server.send(403, "text/plain; charset=utf-8", "Atualize o painel e tente novamente.");
+    return;
+  }
+  const String comando = server.arg("comando");
+  const String valor = server.arg("valor");
+  if (comando == "wifi") {
+    const String ssid = server.arg("ssid");
+    const String senha = server.arg("senha");
+    if (ssid.isEmpty() || ssid.length() > 32 || (senha.length() && senha.length() < 8) || senha.length() > 64) {
+      server.send(400, "text/plain; charset=utf-8", "Confira o nome da rede e a senha do roteador.");
+      return;
+    }
+    server.send(200, "application/json", "{\"mensagem\":\"Tentando conectar ao roteador…\"}");
+    WiFi.begin(ssid.c_str(), senha.c_str());
+    return;
+  }
+  if (comando == "hora") {
+    char* fim;
+    const char* inicio = valor.c_str();
+    unsigned long ts = strtoul(inicio, &fim, 10);
+    if (valor.length() != 10 || fim != inicio + 10 || ts < 1700000000UL || ts > 4102444799UL) {
+      server.send(400, "text/plain; charset=utf-8", "A hora deste aparelho está fora do intervalo aceito.");
+      return;
+    }
+    struct timeval tv = { .tv_sec = (time_t)ts, .tv_usec = 0 };
+    if (settimeofday(&tv, nullptr) != 0) {
+      server.send(500, "text/plain; charset=utf-8", "Falha ao ajustar o relógio.");
+      return;
+    }
+    struct tm horaLocal;
+    localtime_r(&tv.tv_sec, &horaLocal);
+    horaAtual = horaLocal.tm_hour;
+    horaValida = true;
+    prefs.begin("grow", false);
+    prefs.putUInt("ult_ts", (uint32_t)ts);
+    prefs.end();
+  } else if (comando == "fase" && valor.length() == 1 && faseValida(valor[0] - '0')) {
+    setNovaFase((FaseCultivo)(valor[0] - '0'));
+  } else if ((comando == "luz" || comando == "ar") && valor.length() == 1 && valor[0] >= '0' && valor[0] <= '2') {
+    int modo = valor[0] - '0';
+    bool mudou = comando == "luz" ? (int)modoLuz != modo : (int)modoAr != modo;
+    if (mudou) {
+      prefs.begin("grow", false);
+      if (comando == "luz") {
+        modoLuz = (ModoLuz)modo;
+        prefs.putInt("modoLuz", modo);
+      } else {
+        modoAr = (ModoAr)modo;
+        prefs.putInt("modoAr", modo);
+      }
+      prefs.end();
+    }
+  } else {
+    server.send(400, "text/plain; charset=utf-8", "Comando inválido.");
+    return;
+  }
+  server.send(200, "application/json", "{\"mensagem\":\"Recebido pela placa.\"}");
+}
+
+void iniciarRedeLocal() {
+  WiFi.persistent(true);
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin();
+
+  char senha[25];
+  prefs.begin("grow", false);
+  if (prefs.getString("senhaAp", senha, sizeof(senha)) == 0 || strlen(senha) != sizeof(senha) - 1) {
+    gerarChaveLocal(senha);
+    prefs.putString("senhaAp", senha);
+  }
+  prefs.end();
+  gerarChaveLocal(tokenPainelLocal);
+  char rede[20];
+  snprintf(rede, sizeof(rede), "GROW-TXAI-%06lX", (unsigned long)((ESP.getEfuseMac() >> 24) & 0xffffff));
+  if (WiFi.softAPConfig(IP_PAINEL_LOCAL, IP_PAINEL_LOCAL, IPAddress(255, 255, 255, 0)) &&
+      WiFi.softAP(rede, senha, 1, false, 2)) {
+    Serial.printf("[PAINEL LOCAL] Wi-Fi: %s | Senha: %s | http://192.168.4.1\n", rede, senha);
+  } else {
+    Serial.println("[PAINEL LOCAL] Falha ao iniciar o ponto de acesso.");
+  }
+  server.on("/", HTTP_GET, webRoot);
+  server.on("/api/status", HTTP_GET, webStatus);
+  server.on("/api/cmd", HTTP_POST, webApiCmd);
+  server.begin();
 }
 
 // ============================================================
@@ -1915,22 +2201,7 @@ void setup() {
   }
   prefs.end();
 
-  WiFi.persistent(true);
-  WiFi.setAutoReconnect(true);
-  wm.setConnectTimeout(15);
-  wm.setConfigPortalTimeout(180);  // Fecha AP de setup após 3 min para não bloquear reconexão automática pós-apagão
-  wm.setConfigPortalBlocking(false);
-  wm.autoConnect("GROW_SETUP");
-
-  if (MDNS.begin("grow")) Serial.println("[OK] mDNS");
-  configTime(GMT_OFFSET_SEC, DAYLIGHT_OFF, NTP_SERVER);
-
-  ArduinoOTA.setHostname("grow");
-  ArduinoOTA.begin();
-
-  server.on("/", webRoot);
-  server.on("/api/cmd", webApiCmd);
-  server.begin();
+  iniciarRedeLocal();
 
   // Inicializa proteção por hardware (Cão de Guarda e Botão Físico se habilitado)
 #if (HABILITAR_BOTAO_RESET == 1)
@@ -1956,7 +2227,7 @@ void loop() {
       Serial.println("[RESET] Botao BOOT segurado por 5s! Formatando sistema...");
       rgbLedWrite(RGB_BUILTIN, 255, 0, 0);
       delay(1000);         // Vermelho forte
-      wm.resetSettings();  // Limpa as senhas de Wi-Fi
+      WiFi.disconnect(true, true);  // Limpa as credenciais do roteador
       prefs.begin("grow", false);
       prefs.clear();
       prefs.end();
@@ -1993,9 +2264,17 @@ void loop() {
     }
   }
 
-  wm.process();
   server.handleClient();
-  ArduinoOTA.handle();
+  if (WiFi.status() == WL_CONNECTED) {
+    static bool otaRedeIniciado = false;
+    if (!otaRedeIniciado) {
+      configTime(GMT_OFFSET_SEC, DAYLIGHT_OFF, NTP_SERVER);
+      ArduinoOTA.setHostname("grow");
+      ArduinoOTA.begin();  // Publica o serviço mDNS quando o roteador está acessível
+      otaRedeIniciado = true;
+    }
+    ArduinoOTA.handle();
+  }
 
   // Auto-Reconnect Passivo Blindado (100% imune ao rollover de 49.7 dias do millis):
   // Se o roteador demorou a voltar após queda de energia ou caiu durante a operação, reconecta a cada 60s
@@ -2120,6 +2399,7 @@ void loop() {
       executarMotor(agora);
       aplicarSeguranca();
     } else {
+      if (!cicloVentilacao.inicializado || cicloVentilacao.fase != faseAtual) reiniciarCicloVentilacao(agora, faseAtual);
       // FALHA CRÍTICA DO SENSOR SHT30:
       releUmidific = false;  // Não injeta água as cegas
       if (faseAtual != FASE_STANDBY) {
@@ -2128,17 +2408,13 @@ void loop() {
         releVentoInt = false;  // Em Standby, fica rigorosamente desligado
       }
 
-      // Em modo cego, executa o FAE (Renovação de ar) baseado no tempo para os cogumelos não sufocarem
+      // Em modo cego, mantém circulação interna para não deixar bolsões parados,
+      // mas pausa o exaustor programado porque não há leitura confiável para
+      // arbitrar a sequência e a proteção de umidade. Ao recuperar o sensor,
+      // reinicia um ciclo interno completo antes de permitir exaustão.
       if (faseAtual != FASE_STANDBY && faseAtual != FASE_SECAGEM) {
-        PerfilClimatico pf = obterPerfil(faseAtual);
-        if (pf.faeOnMs == 0) {
-          releExaustExt = false;
-        } else if (pf.faeOffMs == 0) {
-          releExaustExt = true;
-        } else {
-          unsigned long cicloFAE = pf.faeOnMs + pf.faeOffMs;
-          releExaustExt = ((agora % cicloFAE) < pf.faeOnMs);
-        }
+        releExaustExt = false;
+        reiniciarCicloVentilacao(agora, faseAtual);
       } else {
         releExaustExt = (faseAtual == FASE_SECAGEM);
       }

@@ -45,6 +45,21 @@ if ((int)$fwPlaca > time() + 300 && (int)$fwNuvem > 0) {
 }
 $fwError = lerTxtStatus("fw_error.txt", "0");
 
+function lerVersaoFirmwareNuvem() {
+    $candidatos = [
+        __DIR__ . '/../build/version.json',
+        __DIR__ . '/../../build/version.json',
+        __DIR__ . '/../grow.alquimistasmagicos.com.br/build/version.json'
+    ];
+    foreach ($candidatos as $arquivo) {
+        if (!is_file($arquivo)) continue;
+        $dados = json_decode((string)@file_get_contents($arquivo), true);
+        if (!is_array($dados) || empty($dados['versao'])) continue;
+        if (preg_match('/^v?(\\d+)$/i', trim((string)$dados['versao']), $m)) return 'v' . $m[1];
+    }
+    return '--';
+}
+
 $gitCandidatos = [
     __DIR__ . '/../.git/refs/heads/main',
     __DIR__ . '/../../.git/refs/heads/main'
@@ -63,41 +78,7 @@ $modoVentoExt = (int)lerTxtStatus("modo_vento_ext.txt", "0");
 $vFirmware = lerTxtStatus("vFirmware.txt", "--");
 $canRollback = (int)lerTxtStatus("can_rollback.txt", "0");
 
-function detectarVersaoNuvem() {
-    $candidatosJson = [
-        __DIR__ . '/../build/version.json',
-        __DIR__ . '/../../build/version.json',
-        __DIR__ . '/../grow.alquimistasmagicos.com.br/build/version.json'
-    ];
-    foreach ($candidatosJson as $jsonPath) {
-        if (file_exists($jsonPath)) {
-            $conteudo = @file_get_contents($jsonPath);
-            $dados = json_decode($conteudo, true);
-            if (!empty($dados['versao'])) return $dados['versao'];
-        }
-    }
-
-    $versoesDir = [
-        __DIR__ . '/../build/versoes',
-        __DIR__ . '/../../build/versoes',
-        __DIR__ . '/../grow.alquimistasmagicos.com.br/build/versoes'
-    ];
-    $maiorVersao = 0;
-    foreach ($versoesDir as $dir) {
-        if (is_dir($dir)) {
-            $arquivos = scandir($dir);
-            foreach ($arquivos as $arq) {
-                if (preg_match('/v(\d+)/i', $arq, $m)) {
-                    $num = (int)$m[1];
-                    if ($num > $maiorVersao) $maiorVersao = $num;
-                }
-            }
-        }
-    }
-    return $maiorVersao > 0 ? "v" . $maiorVersao : "--";
-}
-
-$vFirmwareNuvem = detectarVersaoNuvem();
+$vFirmwareNuvem = $binPath ? lerVersaoFirmwareNuvem() : '--';
 
 echo json_encode([
     "placa" => $fwPlaca,

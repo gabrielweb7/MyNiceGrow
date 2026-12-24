@@ -1,6 +1,6 @@
-# 🍄 Grow do Txai — Sistema Inteligente de Automação IoT (v1.6.9 / FW v450 Oficial)
+# 🍄 Grow do Txai — Sistema Inteligente de Automação IoT (v1.7.0 / FW v461)
 
-[![Release v1.6.9](https://img.shields.io/badge/Release-v1.6.9%20(FW%20v450)-gold?style=for-the-badge&logo=target)](https://github.com/gabrielweb7/MyNiceGrow)
+[![Release v1.7.0](https://img.shields.io/badge/Release-v1.7.0%20(FW%20v461)-gold?style=for-the-badge&logo=target)](https://github.com/gabrielweb7/MyNiceGrow)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32--C3%20%2F%20ESP32--S3%20Dual--Board-brightgreen?style=for-the-badge&logo=espressif)](https://www.espressif.com/)
 [![Firmware](https://img.shields.io/badge/Firmware-Arduino%20%2F%20C%2B%2B%20%2B%20Dual--Bank%20OTA-blue?style=for-the-badge&logo=arduino)](https://www.arduino.cc/)
 [![FreeRTOS](https://img.shields.io/badge/RTOS-FreeRTOS%20Watchdog-red?style=for-the-badge&logo=freertos)](https://www.freertos.org/)
@@ -31,6 +31,14 @@ O sistema suporta tanto a arquitetura **ESP32-C3 (RISC-V 32-bit - placa ativa pa
 * **Rollback Remoto por Botão:** O painel conta com um botão que envia o comando `{ "rollback": 1 }`. Ao receber a ordem, a placa chama `Update.rollBack()` e reverte para a partição estável em ~30 segundos.
 
 ---
+
+### Acesso local sem roteador
+
+1. No Monitor Serial da Arduino IDE (115200 baud), procure a linha `[PAINEL LOCAL]` após reiniciar a placa. Anote o nome `GROW-TXAI-...` e a senha gerada para essa placa. A senha é guardada na memória da placa e muda após um reset de fábrica.
+2. Conecte o celular ou computador a essa rede. Se o aparelho avisar que a rede está sem internet, escolha permanecer conectado.
+3. Abra `http://192.168.4.1` no navegador. O painel local mostra temperatura, umidade e o estado dos relés. Você pode trocar a fase, ajustar os modos de luz e ar e enviar a hora do celular à placa. Após um apagão prolongado sem internet, confira o relógio antes de depender dos horários automáticos.
+
+A rede local fica disponível também com o roteador conectado. Para configurar ou trocar a rede de 2,4 GHz do roteador, abra **Conectar ao roteador** no painel local. A automação roda na placa mesmo com o painel fechado.
 
 ### 2. Como Compilar para ESP32-C3 via Linha de Comando (CLI)
 Para gerar o binário de produção de forma rápida e precisa sem depender de cliques manuais:
@@ -392,7 +400,6 @@ Instale através de **Ferramentas > Gerenciar Bibliotecas** (*Ctrl + Shift + I*)
 * `Adafruit SHT31 Library`
 * `DHT sensor library` (por Adafruit)
 * `ArduinoJson` (v6 ou v7)
-* `WiFiManager` (por tzapu)
 
 ---
 

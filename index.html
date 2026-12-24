@@ -145,7 +145,7 @@
                     <span id="iaTempoAcao" class="text-slate-300 font-medium">Sincronizando...</span>
                 </div>
                 <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/50">
-                    <span id="lblFae" class="text-teal-400 font-bold">💨 Próximo FAE:</span>
+                    <span id="lblFae" class="text-teal-400 font-bold">💨 Próxima etapa:</span>
                     <span id="iaProximoFae" class="text-white font-bold">--</span>
                 </div>
                 <div class="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-700/50">
@@ -257,7 +257,7 @@
                             <span id="infoFaseUmid" class="text-blue-300 font-bold">--</span>
                         </div>
                         <div class="bg-slate-800/80 p-2.5 rounded-lg border border-slate-700/50">
-                            <span class="text-slate-500 block mb-1 font-semibold text-[10px] uppercase">Renovação de Ar (FAE)</span>
+                            <span class="text-slate-500 block mb-1 font-semibold text-[10px] uppercase">Exaustor após ciclo interno</span>
                             <span id="infoFaseFae" class="text-cyan-300 font-bold">--</span>
                         </div>
                         <div class="bg-slate-800/80 p-2.5 rounded-lg border border-slate-700/50">
@@ -279,7 +279,7 @@
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                 <div class="bg-slate-800/70 p-3 rounded-lg border border-slate-700/40 text-center">
-                    <span class="text-[10px] font-semibold text-slate-400 block uppercase">Trocas de Ar (FAE)</span>
+                    <span class="text-[10px] font-semibold text-slate-400 block uppercase">Pulsos de exaustão</span>
                     <p class="text-xl md:text-2xl font-black text-teal-400 mt-0.5" id="cntFae24h">--</p>
                     <span class="text-[9px] text-slate-400 block mt-0.5" id="tempoFae24h">--</span>
                 </div>
@@ -508,7 +508,7 @@
                                         <span>🌡️</span> Metas Climáticas por Fase
                                     </h3>
                                     <p class="text-xs text-slate-400 mt-1">
-                                        Ajuste temperatura alvo, umidade, FAE e circulação interna da fase escolhida.
+                                        Ajuste a circulação/umidade interna e o pulso de exaustão após cada ciclo completo.
                                     </p>
                                 </div>
                                 <div class="w-full md:w-72 bg-slate-800/60 p-3 rounded-xl border border-slate-700/70">
@@ -547,29 +547,19 @@
                                     </div>
                                 </div>
 
-                                <!-- Card 2: Renovação de Ar (FAE) -->
+                                <!-- Card 2: Exaustor após ciclo interno -->
                                 <div class="bg-slate-800/40 p-5 rounded-xl border border-slate-700/60 space-y-4">
                                     <div class="flex items-center justify-between">
-                                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2"><span>🌬️</span> Renovação de Ar (FAE)</span>
+                                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2"><span>🌬️</span> Exaustor após o ciclo interno</span>
                                         <span class="text-[11px] text-slate-500">Exaustor</span>
                                     </div>
-                                    <div class="grid grid-cols-2 gap-3.5">
-                                        <div>
-                                            <label for="cfgFo" class="text-xs text-slate-300 block mb-1.5 font-medium">Ligado</label>
-                                            <div class="relative">
-                                                <input type="number" id="cfgFo" class="w-full bg-slate-900/90 text-slate-100 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-10 text-center outline-none focus:border-amber-500 transition">
-                                                <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">min</span>
-                                            </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Tempo expulsando CO2</span>
+                                    <div class="max-w-xs">
+                                        <label for="cfgFo" class="text-xs text-slate-300 block mb-1.5 font-medium">Tempo do exaustor depois da pausa</label>
+                                        <div class="relative">
+                                            <input type="number" id="cfgFo" min="0" max="1440" step="1" class="w-full bg-slate-900/90 text-slate-100 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-10 text-center outline-none focus:border-amber-500 transition">
+                                            <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">min</span>
                                         </div>
-                                        <div>
-                                            <label for="cfgFf" class="text-xs text-slate-300 block mb-1.5 font-medium">Desligado</label>
-                                            <div class="relative">
-                                                <input type="number" id="cfgFf" class="w-full bg-slate-900/90 text-slate-100 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-10 text-center outline-none focus:border-amber-500 transition">
-                                                <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">min</span>
-                                            </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Intervalo entre ciclos</span>
-                                        </div>
+                                        <span class="text-[11px] text-slate-400 mt-1.5 block">Executa uma vez ao fim de cada ciclo interno. Não interrompe o ventilador nem a pausa.</span>
                                     </div>
                                 </div>
 
@@ -921,16 +911,16 @@
     <!-- FOOTER FIXO (SEMPRE PRESENTE NAS DUAS VIEWS) -->
     <footer class="text-center text-[10px] text-slate-500 pt-6 pb-24 sm:pb-6 border-t border-slate-800/40 space-y-1">
         <div>Grow de Cogumelos — IoT Cloud System — Dados atualizados a cada 60 segundos</div>
-        <div id="txtGitHash" onclick="window.location.href='lab.html'" title="Lab Nerd 360°" class="text-emerald-400 font-bold tracking-widest text-xs drop-shadow-[0_0_8px_rgba(52,211,153,0.7)] cursor-pointer select-none">Versão: 1.6.9</div>
+        <div id="txtGitHash" onclick="window.location.href='lab.html'" title="Lab Nerd 360°" class="text-emerald-400 font-bold tracking-widest text-xs drop-shadow-[0_0_8px_rgba(52,211,153,0.7)] cursor-pointer select-none">Versão: 1.7.0</div>
     </footer>
-    <script src="js/vendor/charts-bundle.min.js?v=1.6.9" defer></script>
+    <script src="js/vendor/charts-bundle.min.js?v=1.7.0" defer></script>
 
     <!-- Módulos da Aplicação (Organizados e Otimizados) -->
-    <script src="js/state-api.js?v=1.6.9" defer></script>
-    <script src="js/predictor.js?v=1.8.3" defer></script>
+    <script src="js/state-api.js?v=1.7.0" defer></script>
+    <script src="js/predictor.js?v=1.8.4" defer></script>
     <script src="js/charts.js?v=1.7.0" defer></script>
-    <script src="js/config-clima.js?v=1.8.2" defer></script>
-    <script src="js/protocols-alerts.js?v=1.7.8" defer></script>
-    <script src="js/app.js?v=1.7.1" defer></script>
+    <script src="js/config-clima.js?v=1.8.3" defer></script>
+    <script src="js/protocols-alerts.js?v=1.7.9" defer></script>
+    <script src="js/app.js?v=1.7.2" defer></script>
 </body>
 </html>

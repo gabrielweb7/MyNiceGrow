@@ -119,8 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $defaults = [
-            "1" => ["tX" => 28.0, "uA" => 95.0, "fO" => 1, "fF" => 40, "vO" => 1, "vF" => 2, "vU" => 1],
-            "2" => ["tX" => 29.0, "uA" => 92.0, "fO" => 2, "fF" => 25, "vO" => 1, "vF" => 2, "vU" => 1]
+            "1" => ["tX" => 28.0, "uA" => 95.0, "fO" => 1, "fF" => 40, "eO" => 1, "vO" => 1, "vF" => 2, "vU" => 1],
+            "2" => ["tX" => 29.0, "uA" => 92.0, "fO" => 2, "fF" => 25, "eO" => 2, "vO" => 1, "vF" => 2, "vU" => 1]
         ];
         $clampNum = function($val, $min, $max, $def) {
             if (!is_numeric($val)) return $def;
@@ -140,6 +140,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "uX" => $uA,
                 "fO" => (int)round($clampNum($src['fO'] ?? null, 0, 1440, $d['fO'])),
                 "fF" => (int)round($clampNum($src['fF'] ?? null, 0, 1440, $d['fF'])),
+                // eO é o pulso do exaustor depois do ciclo interno. fO/fF
+                // permanecem intactos para compatibilidade com FW anterior.
+                "eO" => (int)round($clampNum($src['eO'] ?? ($src['fO'] ?? null), 0, 1440, $d['eO'])),
                 "vO" => (int)round($clampNum($src['vO'] ?? null, 0, 1440, $d['vO'])),
                 "vF" => (int)round($clampNum($src['vF'] ?? null, 0, 1440, $d['vF'])),
                 "vU" => (!isset($src['vU']) || (int)$src['vU'] === 1) ? 1 : 0

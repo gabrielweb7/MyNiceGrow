@@ -32,6 +32,9 @@ function calcularProjecaoTermica({
     else if (ultimaFase.includes('Frutifica')) cfgKey = "2";
 
     const cfgProj = cfgKey ? configClima[cfgKey] : null;
+    const cicloVentoOnMin = cfgProj ? Math.max(0, parseInt(cfgProj.vO || 0, 10)) : 0;
+    const cicloVentoOffMin = cfgProj ? Math.max(0, parseInt(cfgProj.vF || 0, 10)) : 0;
+    const cicloExaustMin = cfgProj ? Math.max(0, parseInt(cfgProj.eO !== undefined ? cfgProj.eO : (cfgProj.fO || 0), 10)) : 0;
 
     // Pega exatamente o timestamp do último ponto traçado no gráfico (momento atual real)
     const maxTs = dExaust.length > 0 ? dExaust[dExaust.length - 1].x : Date.now();
@@ -78,7 +81,7 @@ function calcularProjecaoTermica({
     let minNonAcTe = Infinity, maxNonAcTe = -Infinity, minRuaHist = Infinity, maxRuaHist = -Infinity;
     let meteoHistIdx = 0;
     const meteoBasePre = interpolarClimaEm(maxTs, 0);
-    const faeMaxDurHist = (cfgProj && cfgProj.fO > 0) ? (parseInt(cfgProj.fO, 10) + 3) : 6;
+    const faeMaxDurHist = (cfgProj && (cfgProj.eO ?? cfgProj.fO) > 0) ? (parseInt(cfgProj.eO ?? cfgProj.fO, 10) + 3) : 6;
     const janelaNonAcLongaMs = maxTs - (18 * 3600 * 1000);
 
     for (let i = 0; i < amostras.length; i++) {
@@ -508,14 +511,11 @@ function calcularProjecaoTermica({
     let tRoomEqSim = tRoomNatNow;
     let hExtSim = hExtAnchor;
 
-    // Se AGORA está no meio de um FAE programado recente, desconta o offset do vale para não somar duas quedas
-    const scaleFaeNow = Math.max(0.25, Math.min(1.25, (90 - hExtAnchor) / Math.max(8, 90 - avgHeFaePast)));
-    const faeAgeAgora = (lastFaeWasProg && lastFaeStartTs > 0 && (maxTs - lastFaeStartTs) < FAE_LEN * 60000)
-        ? (maxTs - lastFaeStartTs) / 60000
-        : -1;
-    const faeOffsetAgora = (faeAgeAgora >= 0 && !lastArOn) ? (evalFaeTemplate(faeAgeAgora) * scaleFaeNow) : 0;
-    let tIntBase = (lastTi !== null) ? (lastTi - faeOffsetAgora) : null;
-    let simFaeStartTs = (faeAgeAgora >= 0) ? lastFaeStartTs : -1;
+    // A telemetria recente pode representar qualquer ponto do pulso pós-ciclo.
+    // Não aplica offset térmico presumido no ponto atual; o modelo do exaustor
+    // passa a partir da etapa confirmada pelos relés.
+    let tIntBase = lastTi;
+    let simFaeStartTs = -1;
     let simPrevExaustOn = (dExaust.length > 0 && dExaust[dExaust.length - 1].y !== null);
 
     let simArOn = (arState === 1) ? true : ((arState === 2 || !cfgProj) ? false : lastArOn);
@@ -538,6 +538,41 @@ function calcularProjecaoTermica({
     let simSifaoAteTs = (!simArOn && ultimoDesligamentoTs > 0 && tSifaoPosAcMin > 0 && (maxTs - ultimoDesligamentoTs) < tSifaoPosAcMin * 60000)
         ? (ultimoDesligamentoTs + tSifaoPosAcMin * 60000) : 0;
     const ultAmostra = amostras.length > 0 ? amostras[amostras.length - 1] : null;
+    // Inicia o fantasma na etapa real mais recente e estima há quanto tempo ela
+    // está ativa. A telemetria é minuto a minuto; essa idade é aproximada em ±1 min.
+    const CICLO_FANTASMA_VENTO = 0, CICLO_FANTASIA_PAUSA = 1, CICLO_FANTASMA_EXAUST = 2;
+    let simEtapaCiclo = CICLO_FANTASMA_VENTO;
+    let simEtapaIdadeMin = 0;
+    let simInicioEtapaTs = maxTs;
+    let simSifaoPendente = false;
+    if (ultAmostra) {
+        const exNow = parseInt(ultAmostra.rele_exaust) === 1;
+        const fanNow = parseInt(ultAmostra.rele_vento) === 1 || parseInt(ultAmostra.rele_umid) === 1;
+        simEtapaCiclo = exNow ? CICLO_FANTASMA_EXAUST : (fanNow ? CICLO_FANTASMA_VENTO : CICLO_FANTASIA_PAUSA);
+        const assinaturaAgora = `${exNow ? 1 : 0}:${fanNow ? 1 : 0}`;
+        let inicioEtapaTs = maxTs;
+        for (let i = amostras.length - 2; i >= 0; i--) {
+            const am = amostras[i];
+            const ex = parseInt(am.rele_exaust) === 1;
+            const fan = parseInt(am.rele_vento) === 1 || parseInt(am.rele_umid) === 1;
+            if (`${ex ? 1 : 0}:${fan ? 1 : 0}` !== assinaturaAgora) break;
+            inicioEtapaTs = am.unix_ts_min || (am.unix_ts ? am.unix_ts * 1000 : new Date(am.timestamp.replace(' ', 'T')).getTime());
+        }
+        simEtapaIdadeMin = Math.max(0, (maxTs - inicioEtapaTs) / 60000);
+        simInicioEtapaTs = inicioEtapaTs;
+        if (!exNow && !fanNow) {
+            let viuVento = false;
+            for (let i = amostras.length - 2; i >= 0; i--) {
+                const am = amostras[i];
+                if (parseInt(am.rele_exaust) === 1) break;
+                if (parseInt(am.rele_vento) === 1 || parseInt(am.rele_umid) === 1) {
+                    viuVento = true;
+                    break;
+                }
+            }
+            if (viuVento) simEtapaCiclo = CICLO_FANTASIA_PAUSA;
+        }
+    }
     const ultExaustOnNow = ultAmostra ? (parseInt(ultAmostra.rele_exaust) === 1) : false;
     const ultUmidOnNow = ultAmostra ? (parseInt(ultAmostra.rele_umid) === 1) : false;
     const aproveitandoAgora = !!cfgProj && (simArOn || (simSifaoAteTs > 0 && maxTs < simSifaoAteTs));
@@ -690,59 +725,45 @@ function calcularProjecaoTermica({
             simGuardaUmidOk = true;
         }
 
-        // FAE programado (pausado durante o AC ativo) + Sifão de Ar Frio Pós-AC
-        let isFaeProgOn = false;
-        if (cfgProj && cfgProj.fO > 0 && !simArOn) {
-            if (cfgProj.fF == 0) isFaeProgOn = true;
-            else {
-                const cFAE = (cfgProj.fO + cfgProj.fF) * 60000;
-                if ((t % cFAE) < (cfgProj.fO * 60000)) isFaeProgOn = true;
-            }
+        // O fantasma segue a mesma ordem do firmware: pulso interno, pausa,
+        // exaustor e reinício. Sifão apenas enfileira pedido no próximo slot.
+        if (simAproveitandoFrio && simInjecaoTermoOk && simGuardaUmidOk) simSifaoPendente = true;
+        for (let salto = 0; salto < 3; salto++) {
+            const duracaoAtual = simEtapaCiclo === CICLO_FANTASMA_VENTO
+                ? cicloVentoOnMin
+                : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
+            if (simEtapaCiclo === CICLO_FANTASMA_EXAUST && simArOn) break;
+            if (duracaoAtual > 0 || (simEtapaCiclo === CICLO_FANTASMA_EXAUST && simSifaoPendente)) break;
+            simEtapaCiclo = simEtapaCiclo === CICLO_FANTASMA_VENTO
+                ? CICLO_FANTASIA_PAUSA
+                : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? CICLO_FANTASMA_EXAUST : CICLO_FANTASMA_VENTO);
+            simEtapaIdadeMin = Math.max(0, (t - simInicioEtapaTs) / 60000);
         }
-        const isSifaoExaustOn = simAproveitandoFrio && simInjecaoTermoOk && simGuardaUmidOk;
+        const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && !simArOn && (cicloExaustMin > 0 || simSifaoPendente);
+        if (isFaeProgOn && simFaeStartTs < 0) simFaeStartTs = t;
+        const isSifaoExaustOn = isFaeProgOn && simSifaoPendente;
         const isEvapExaustOn = false; // Pré-resfriamento evaporativo usa apenas vento interno e névoa fresca
         let isEvapUmidOn = simEvapAtivo;
-        const isExaustOn = isFaeProgOn || isSifaoExaustOn;
+        const isExaustOn = isFaeProgOn;
         if (isFaeProgOn && !simPrevExaustOn && !simArOn && !simEmJanelaSifao) {
             simFaeStartTs = t;
         }
         simPrevExaustOn = isFaeProgOn;
 
-        // Vento Interno
-        let isVentoProgOn = false;
-        if (cfgProj && cfgProj.vO > 0) {
-            if (cfgProj.vF == 0) isVentoProgOn = true;
-            else {
-                const cVento = (cfgProj.vO + cfgProj.vF) * 60000;
-                if ((t % cVento) < (cfgProj.vO * 60000)) isVentoProgOn = true;
-            }
-        }
-        let isVentoOn = isVentoProgOn || (simEvapAtivo && !isEvapExaustOn);
+        // Ventilador e névoa só operam no pulso interno. A pausa configurada
+        // permanece realmente parada, mesmo se a umidade simulada cair.
+        const isVentoProgOn = simEtapaCiclo === CICLO_FANTASMA_VENTO && cicloVentoOnMin > 0;
+        let isVentoOn = isVentoProgOn;
 
-        // Umidificador (histerese 0.5%, Névoa na Brisa livre do teto, Sifão e Evaporação)
-        const tetoHistereseUmid = Math.min(99.5, uAlvoSim + 0.5);
-        if (simHumInt < uAlvoSim) simUmidHist = true;
-        else if (simHumInt >= tetoHistereseUmid) simUmidHist = false;
-        let isUmidOn = simUmidHist;
-        if (cfgProj && cfgProj.vU == 1 && isVentoProgOn) isUmidOn = true;
-        if (simAproveitandoFrio && !simGuardaUmidOk && simHumInt < 99.5) {
-            isUmidOn = true;
-            isVentoOn = true;
-        }
-        if (isEvapUmidOn && simHumInt < 98.5) {
-            isUmidOn = true;
-            isVentoOn = true;
-        }
-        if (isExaustOn) {
-            isUmidOn = false;
-            isVentoOn = false;
-        }
-        if (isUmidOn) isVentoOn = true;
+        // A névoa acompanha apenas o pulso interno selecionado. A pausa fica
+        // desligada e não é furada por uma segunda demanda independente.
+        const isUmidOn = !!cfgProj && cfgProj.vU == 1 && isVentoProgOn;
+        if (isExaustOn) isVentoOn = false;
 
         // Dinâmica da umidade calibrada pelo histórico real do grow
         if (isExaustOn) {
             const diffH = Math.max(0, simHumInt - hExtSim);
-            const kHumEfetivo = (isSifaoExaustOn && !isFaeProgOn) ? Math.min(kHumExaust, 0.032) : kHumExaust;
+            const kHumEfetivo = isSifaoExaustOn ? Math.min(kHumExaust, 0.032) : kHumExaust;
             const taxaQuedaUmid = Math.max(0.40, diffH * kHumEfetivo);
             simHumInt = Math.max(70.0, simHumInt - taxaQuedaUmid * subDtMin);
         } else if (isUmidOn) {
@@ -888,6 +909,28 @@ function calcularProjecaoTermica({
 
             accLuz = accUmid = accVento = accExaust = accAr = false;
             accMotEx = accMotUm = accMotAr = null;
+        }
+
+        // Avança o mesmo ciclo sequencial do firmware. O pulso de exaustão
+        // fica suspenso durante o AC e continua com o restante depois.
+        if (!(simEtapaCiclo === CICLO_FANTASMA_EXAUST && simArOn)) {
+            simEtapaIdadeMin += subDtMin;
+            let duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
+                ? cicloVentoOnMin
+                : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
+            if (simEtapaCiclo === CICLO_FANTASMA_EXAUST && duracaoEtapaMin === 0 && simSifaoPendente) duracaoEtapaMin = 1;
+            if (duracaoEtapaMin === 0 || simEtapaIdadeMin >= duracaoEtapaMin) {
+                if (simEtapaCiclo === CICLO_FANTASMA_VENTO) {
+                    simEtapaCiclo = CICLO_FANTASIA_PAUSA;
+                } else if (simEtapaCiclo === CICLO_FANTASIA_PAUSA) {
+                    simEtapaCiclo = CICLO_FANTASMA_EXAUST;
+                } else {
+                    simEtapaCiclo = CICLO_FANTASMA_VENTO;
+                    simSifaoPendente = false;
+                }
+                simInicioEtapaTs = t;
+                simEtapaIdadeMin = 0;
+            }
         }
     }
 
