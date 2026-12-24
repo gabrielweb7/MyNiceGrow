@@ -30,22 +30,46 @@
             if (el && el.textContent !== texto) el.textContent = texto;
         }
     }
-    let ultimaConfigObservada;
-    const alteracoesObservadas = [];
-    function registrarConfigObservada(config) {
-        const serial = JSON.stringify(config);
-        if (ultimaConfigObservada === undefined) { ultimaConfigObservada = serial; return; }
-        if (serial === ultimaConfigObservada) return;
-        ultimaConfigObservada = serial;
-        alteracoesObservadas.unshift(new Date().toLocaleString('pt-BR'));
-        alteracoesObservadas.splice(20);
+    const chaveHistorico = 'painel_historico_observado_v1';
+    let memoriaHistorico = { referencia: null, datas: [] };
+    function carregarHistorico() {
+        try {
+            const salvo = JSON.parse(localStorage.getItem(chaveHistorico) || 'null');
+            if (salvo && typeof salvo.referencia === 'string' && Array.isArray(salvo.datas)) {
+                memoriaHistorico = { referencia: salvo.referencia, datas: salvo.datas.filter(d => typeof d === 'string').slice(0, 50) };
+            }
+        } catch (e) { /* Mantém o histórico em memória se o armazenamento estiver indisponível. */ }
+    }
+    function exibirHistorico() {
         const lista = document.getElementById('diagHistoricoConfig');
         if (!lista) return;
-        lista.replaceChildren(...alteracoesObservadas.map(data => {
+        if (!memoriaHistorico.datas.length) {
+            const item = document.createElement('li');
+            item.textContent = 'Nenhuma alteração observada';
+            lista.replaceChildren(item);
+            return;
+        }
+        lista.replaceChildren(...memoriaHistorico.datas.map(data => {
             const item = document.createElement('li');
             item.textContent = 'Alteração observada em ' + data;
             return item;
         }));
+    }
+    function registrarConfigObservada(config) {
+        if (!config || typeof config !== 'object') return;
+        const serial = JSON.stringify(config);
+        carregarHistorico();
+        if (memoriaHistorico.referencia !== null && memoriaHistorico.referencia !== serial) {
+            memoriaHistorico.datas.unshift(new Date().toLocaleString('pt-BR'));
+            memoriaHistorico.datas = memoriaHistorico.datas.slice(0, 50);
+        }
+        memoriaHistorico.referencia = serial;
+        try { localStorage.setItem(chaveHistorico, JSON.stringify(memoriaHistorico)); } catch (e) {}
+        exibirHistorico();
+    }
+    if (typeof document !== 'undefined') {
+        carregarHistorico();
+        document.addEventListener('DOMContentLoaded', exibirHistorico, { once: true });
     }
     if (typeof module !== 'undefined' && module.exports) module.exports = diagnosticar;
     else { root.atualizarDiagnostico = atualizarDiagnostico; root.registrarConfigObservada = registrarConfigObservada; }
