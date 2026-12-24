@@ -116,8 +116,8 @@ function garantirTabelaConfig($conn) {
     $check = $conn->query("SELECT valor FROM config_sistema WHERE chave = 'clima'");
     if ($check && $check->num_rows === 0) {
         $padrao = json_encode([
-            "1" => ["tX" => 28.0, "uA" => 95.0, "uN" => 95.0, "uX" => 95.0, "fO" => 1, "fF" => 40, "eO" => 1, "vO" => 1, "vF" => 2, "vU" => 1],
-            "2" => ["tX" => 29.0, "uA" => 92.0, "uN" => 92.0, "uX" => 92.0, "fO" => 2, "fF" => 25, "eO" => 2, "vO" => 1, "vF" => 2, "vU" => 1]
+            "1" => ["tX" => 28.0, "uA" => 95.0, "uN" => 95.0, "uX" => 95.0, "fO" => 1, "fF" => 40, "eO" => 1, "eV" => 0, "vO" => 1, "vF" => 2, "vU" => 1],
+            "2" => ["tX" => 29.0, "uA" => 92.0, "uN" => 92.0, "uX" => 92.0, "fO" => 2, "fF" => 25, "eO" => 2, "eV" => 0, "vO" => 1, "vF" => 2, "vU" => 1]
         ]);
         $t = time();
         $stmtPadrao = $conn->prepare("INSERT INTO config_sistema (chave, valor, atualizado_em) VALUES ('clima', ?, ?)");

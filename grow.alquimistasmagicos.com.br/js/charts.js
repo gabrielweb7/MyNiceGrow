@@ -144,7 +144,10 @@ function calcularTempoReles(data) {
 
     for (let i = 0; i < data.length; i++) {
         let duracao = 60; // Duração padrão estimada para cada registro (1 minuto)
-        if (i < data.length - 1) {
+        if (i === data.length - 1) {
+            const tsAtual = data[i].unix_ts || Math.floor(new Date(data[i].timestamp.replace(' ', 'T')).getTime() / 1000);
+            duracao = Math.max(0, Math.min(60, Math.floor(Date.now() / 1000) - tsAtual));
+        } else {
             let tsAtual = data[i].unix_ts || Math.floor(new Date(data[i].timestamp.replace(' ', 'T')).getTime() / 1000);
             let tsProx = data[i+1].unix_ts || Math.floor(new Date(data[i+1].timestamp.replace(' ', 'T')).getTime() / 1000);
             let delta = tsProx - tsAtual;

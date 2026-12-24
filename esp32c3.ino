@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v461 (Ciclos sequenciais de ventilação, pausa e exaustão pós-ciclo)
+//  Versão Atual: v463 (Offset calibrável no sensor externo)
 // ============================================================
 
-#define FW_VERSION 461
+#define FW_VERSION 463
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -175,6 +175,8 @@ ModoVentoExt modoVentoExt = VENTO_EXT_AUTO;
 StatusSis statusSis = SIS_SEM_WIFI;
 
 float tempInt = -99.0, humInt = -99.0, tempExt = -99.0, humExt = -99.0;
+float tempExtOffset = -0.2f;  // Correção calibrável; leitura bruta tempExt permanece intacta
+float temperaturaExternaCorrigida() { return tempExt + tempExtOffset; }
 bool sensorIntOk = false, sensorExtOk = false;
 
 #define FILTRO_N 5
@@ -274,6 +276,7 @@ PerfilClimatico perfis[5] = {
   { 28.0, 99.0, 99.0, 1UL * 60000, 40UL * 60000, 1UL * 60000, 2UL * 60000, 2UL * 60000, 8UL * 60000, false },         // 3: Reservado / Inativo
   { TEMP_ALVO_MAX, 99.0, 99.0, 1UL * 60000, FAE_OFF_MS, 1UL * 60000, 2UL * 60000, 2UL * 60000, 8UL * 60000, false }   // 4: Secagem Total
 };
+bool exaustorComVento[5] = { false, false, false, false, false };
 
 void salvarPerfisNVS() {
   prefs.begin("grow_perfis", false);
@@ -283,6 +286,8 @@ void salvarPerfisNVS() {
 
 void carregarPerfisNVS() {
   prefs.begin("grow_perfis", true);
+  exaustorComVento[1] = prefs.getBool("eV1", false);
+  exaustorComVento[2] = prefs.getBool("eV2", false);
   if (prefs.isKey("cfg")) {
     size_t len = prefs.getBytesLength("cfg");
     if (len == sizeof(perfis)) {
@@ -310,7 +315,7 @@ void reiniciarCicloVentilacao(unsigned long agora, FaseCultivo fase) {
 }
 
 void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const PerfilClimatico& pf,
-                             bool pausarExaustao, bool pedirSifao,
+                             bool pausarExaustao, bool pedirSifao, bool ventoDuranteExaustao,
                              bool& ventoLigado, bool& umidificadorLigado, bool& exaustorLigado) {
   ventoLigado = false;
   umidificadorLigado = false;
@@ -371,6 +376,7 @@ void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const Perfil
     bool pedidoPendente = cicloVentilacao.pedidoSifaoPendente;
     if (!pausarExaustao && (pf.exaustOnMs > 0 || pedidoPendente)) {
       exaustorLigado = true;
+      ventoLigado = ventoDuranteExaustao;
     }
   }
 }
@@ -747,6 +753,7 @@ void enviarNuvem(unsigned long agora) {
               unsigned long eO = cfg[key].containsKey("eO")
                 ? clampMin(cfg[key]["eO"].as<long>(), 1440UL, fO)
                 : fO; // Migração: usa duração antiga até a configuração pós-ciclo ser salva.
+              bool eV = cfg[key].containsKey("eV") && cfg[key]["eV"].as<int>() == 1;
               unsigned long eF = cfg[key].containsKey("eF") ? clampMin(cfg[key]["eF"].as<long>(), 1440UL, 8UL) : 8UL;
               bool vU = cfg[key].containsKey("vU") ? (cfg[key]["vU"].as<int>() == 1) : true;
 
@@ -763,11 +770,23 @@ void enviarNuvem(unsigned long agora) {
                 perfis[i].ventoComUmid = vU;
                 configAlterada = true;
               }
+              if (exaustorComVento[i] != eV) {
+                exaustorComVento[i] = eV;
+                prefs.begin("grow_perfis", false);
+                prefs.putBool(i == 1 ? "eV1" : "eV2", eV);
+                prefs.end();
+                configAlterada = true;
+              }
             }
           }
 
           if (cfg.containsKey("hvac")) {
             JsonObject h = cfg["hvac"];
+            if (h.containsKey("tOffsetExt")) {
+              float toe = clampF(h["tOffsetExt"].as<float>(), -5.0f, 5.0f, -0.2f);
+              toe = roundf(toe * 10.0f) / 10.0f;
+              if (abs(tempExtOffset - toe) > 0.05f) { tempExtOffset = toe; configAlterada = true; }
+            }
             if (h.containsKey("tCongela")) {
               float tc = clampF(h["tCongela"].as<float>(), 5.0f, 25.0f, 15.0f);
               if (abs(tempMinCongelamento - tc) > 0.05f) { tempMinCongelamento = tc; configAlterada = true; }
@@ -836,6 +855,7 @@ void enviarNuvem(unsigned long agora) {
           if (configAlterada || (versaoNuvem > 0 && versaoNuvem != versaoLocal)) {
             salvarPerfisNVS();
             prefs.begin("grow", false);
+            prefs.putFloat("tOffsetExt", tempExtOffset);
             prefs.putFloat("tCongela", tempMinCongelamento);
             prefs.putFloat("tHisterAr", tempHistereseAr);
             prefs.putUInt("tPosMeta", (uint32_t)(tempoExtraRefrigeracaoMs / 60000UL));
@@ -1425,14 +1445,15 @@ void executarMotor(unsigned long agora) {
   bool cooldownEvapLivre = (evapCooldownAte == 0 || (long)(agora - evapCooldownAte) >= 0);
   float tDisparoEvap = pf.tempMax - tempEvapAntecipa;
   float tMetaSucessoEvap = max(tempMinCongelamento + 0.5f, pf.tempMax - max(0.5f, tempHistereseAr * 0.55f));
-  float tWetSala = sensorExtOk ? calcularBulboUmidoStull(tempExt, humExt) : 99.0f;
+  float tempExtControle = temperaturaExternaCorrigida();
+  float tWetSala = sensorExtOk ? calcularBulboUmidoStull(tempExtControle, humExt) : 99.0f;
   bool evapViavelInicio = sensorExtOk
-    ? (humExt < 86.0f && tempExt <= (pf.tempMax + 1.5f) && tWetSala <= (pf.tempMax - 1.2f))
+    ? (humExt < 86.0f && tempExtControle <= (pf.tempMax + 1.5f) && tWetSala <= (pf.tempMax - 1.2f))
     : (tempInt < pf.tempMax && humInt < 94.0f);
 
   if (evapAtivo) {
     bool perdeuGradiente = sensorExtOk
-      ? (humExt >= 89.0f || tempExt > (pf.tempMax + 2.0f) || tWetSala > (pf.tempMax - 0.8f))
+      ? (humExt >= 89.0f || tempExtControle > (pf.tempMax + 2.0f) || tWetSala > (pf.tempMax - 0.8f))
       : (tempInt >= pf.tempMax);
     bool aqueceuDemais = (tempInt >= (pf.tempMax + 0.4f)) || (tempInt >= (evapTempInicio + 0.35f) && tempInt >= (pf.tempMax - 0.1f));
     bool sucessoEvap = (tempInt <= tMetaSucessoEvap && tempInt <= (evapTempInicio - 0.3f));
@@ -1499,7 +1520,7 @@ void executarMotor(unsigned long agora) {
       }
     }
   }
-  float tempRefAr = sensorExtOk ? tempExt : tempInt;
+  float tempRefAr = sensorExtOk ? temperaturaExternaCorrigida() : tempInt;
   if (corteCongelaAtivo) {
     // Encerra completamente o ciclo automático para não religar cedo após AC_MIN_REST_MS
     modoRefrigeracaoAtivo = false;
@@ -1643,15 +1664,15 @@ void executarMotor(unsigned long agora) {
     prefs.end();
   }
 
-  bool sensoresFrioOk = (sensorExtOk && tempExt > -40.0f);
+  bool sensoresFrioOk = (sensorExtOk && tempExtControle > -40.0f);
 
   if (!sensoresFrioOk || !aproveitandoArGelado || tempInt <= tempSifaoMin) {
     // Apenas pausa a injeção abaixo do piso sem destruir a janela Pós-AC configurada
     injecaoFriaTermoOk = false;
-  } else if (tempExt <= (tempInt + 0.2f)) {
+  } else if (tempExtControle <= (tempInt + 0.2f)) {
     // Na janela Pós-AC o quarto acabou de ser resfriado: garante os minutos configurados mesmo se o delta já for pequeno
     injecaoFriaTermoOk = true;
-  } else if (tempExt >= (tempInt + 0.6f)) {
+  } else if (tempExtControle >= (tempInt + 0.6f)) {
     injecaoFriaTermoOk = false;
   }
 
@@ -1721,7 +1742,7 @@ void executarMotor(unsigned long agora) {
   // conjunto. Alterar a configuração afeta a duração restante da etapa atual.
   EtapaCicloVentilacao etapaAntes = cicloVentilacao.etapa;
   bool ventoSequenciado = false, umidSequenciada = false, exaustSequenciado = false;
-  executarCicloVentilacao(agora, faseAtual, pf, acOperando, pedidoSifao,
+  executarCicloVentilacao(agora, faseAtual, pf, acOperando, pedidoSifao, exaustorComVento[(int)faseAtual],
                           ventoSequenciado, umidSequenciada, exaustSequenciado);
   releVentoInt = ventoSequenciado;
   releUmidific = umidSequenciada;
@@ -2091,6 +2112,7 @@ void setup() {
   segExaustTotal = prefs.getUInt("h_exaust", 0);
 
   // Carrega Travas de Segurança Térmica e Climatização NVS
+  tempExtOffset = roundf(constrain(prefs.getFloat("tOffsetExt", -0.2f), -5.0f, 5.0f) * 10.0f) / 10.0f;
   tempMinCongelamento = prefs.getFloat("tCongela", 15.0f);
   tempHistereseAr = prefs.getFloat("tHisterAr", 1.0f);
   tempoExtraRefrigeracaoMs = (unsigned long)prefs.getUInt("tPosMeta", 5) * 60000UL;
@@ -2452,8 +2474,9 @@ void loop() {
       } else if (sensorExtOk) {
         PerfilClimatico pfAr = obterPerfil(faseAtual);
         float metaDesligaExt = max(tempMinCongelamento + 0.2f, pfAr.tempMax - tempHistereseAr);
-        if (tempExt >= pfAr.tempMax) releArCond = true;
-        else if (tempExt <= metaDesligaExt) releArCond = false;
+        float tempExtControle = temperaturaExternaCorrigida();
+        if (tempExtControle >= pfAr.tempMax) releArCond = true;
+        else if (tempExtControle <= metaDesligaExt) releArCond = false;
       } else {
         releArCond = false;
       }

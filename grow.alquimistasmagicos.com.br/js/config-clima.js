@@ -1,3 +1,11 @@
+function sincronizarOffsetExternoUi() {
+    const hv = configClima.hvac || {};
+    const offset = Number(hv.tOffsetExt !== undefined ? hv.tOffsetExt : -0.2);
+    window.tempExtOffset = Number.isFinite(offset) ? Math.round(offset * 10) / 10 : -0.2;
+    const badge = document.getElementById('offsetExtAplicado');
+    if (badge) badge.textContent = `${window.tempExtOffset >= 0 ? '+' : '−'}${Math.abs(window.tempExtOffset).toFixed(1).replace('.', ',')} °C`;
+}
+
 // ========================================================
 // GESTÃO DE PARÂMETROS, CLIMA, HVAC, FASE E CONTROLES
 // ========================================================
@@ -147,8 +155,9 @@ function atualizarDadosViewConfig() {
 
 let usuarioTrocouSelConfigFase = false;
 let configClima = {
-    "1": { tX: 28.0, uA: 95.0, uN: 95.0, uX: 95.0, fO: 1, fF: 40, eO: 1, vO: 1, vF: 2, vU: 1 },
-    "2": { tX: 29.0, uA: 92.0, uN: 92.0, uX: 92.0, fO: 2, fF: 25, eO: 2, vO: 1, vF: 2, vU: 1 }
+    hvac: { tOffsetExt: -0.2 },
+    "1": { tX: 28.0, uA: 95.0, uN: 95.0, uX: 95.0, fO: 1, fF: 40, eO: 1, eV: 0, vO: 1, vF: 2, vU: 1 },
+    "2": { tX: 29.0, uA: 92.0, uN: 92.0, uX: 92.0, fO: 2, fF: 25, eO: 2, eV: 0, vO: 1, vF: 2, vU: 1 }
 };
 
 async function fetchConfigClima() {
@@ -158,6 +167,9 @@ async function fetchConfigClima() {
             let d = await r.json();
             if (d && d.config_clima && d.config_clima["1"]) {
                 configClima = d.config_clima;
+                if (!configClima.hvac) configClima.hvac = {};
+                if (configClima.hvac.tOffsetExt === undefined) configClima.hvac.tOffsetExt = -0.2;
+                sincronizarOffsetExternoUi();
             }
         }
     } catch (e) { console.log("Config padrao carregada:", e); }
@@ -311,6 +323,7 @@ function carregarFormClima() {
         // Migração compatível: até a primeira gravação, reaproveita a duração
         // legada de FAE como pulso pós-ciclo, sem alterar fO/fF usados pelo FW antigo.
         document.getElementById('cfgFo').value = cfg.eO !== undefined ? cfg.eO : cfg.fO;
+        document.getElementById('cfgEv').checked = cfg.eV == 1;
         document.getElementById('cfgVo').value = cfg.vO !== undefined ? cfg.vO : 1;
         document.getElementById('cfgVf').value = cfg.vF !== undefined ? cfg.vF : 2;
         document.getElementById('cfgVu').checked = cfg.vU !== undefined ? (cfg.vU == 1) : true;
@@ -318,6 +331,8 @@ function carregarFormClima() {
 
     // Carrega travas de segurança, guarda de umidade e Sifão Térmico Pós-AC
     const hv = configClima.hvac || {};
+    if (document.getElementById('cfgTOffsetExt')) document.getElementById('cfgTOffsetExt').value = hv.tOffsetExt !== undefined ? hv.tOffsetExt : -0.2;
+    sincronizarOffsetExternoUi();
     if (document.getElementById('cfgTCongela')) document.getElementById('cfgTCongela').value = hv.tCongela !== undefined ? hv.tCongela : 15.0;
     if (document.getElementById('cfgTHistereseAr')) document.getElementById('cfgTHistereseAr').value = hv.tHistereseAr !== undefined ? hv.tHistereseAr : 1.0;
     if (document.getElementById('cfgTPosMeta')) document.getElementById('cfgTPosMeta').value = hv.tPosMeta !== undefined ? hv.tPosMeta : 5;
@@ -332,6 +347,7 @@ function carregarFormClima() {
 }
 
 async function salvarFormClima() {
+    const configClimaAnterior = JSON.parse(JSON.stringify(configClima));
     let f = document.getElementById('selConfigFase').value;
     const clampVal = (raw, min, max, def) => {
         const v = parseFloat(String(raw).replace(',', '.'));
@@ -345,10 +361,12 @@ async function salvarFormClima() {
     let tXVal = Math.round(clampVal(document.getElementById('cfgTx').value, 15.0, 35.0, defTx) * 10) / 10;
     let uAlvoVal = Math.round(clampVal(document.getElementById('cfgUa').value, 40.0, 99.0, defUa) * 10) / 10;
     let eOVal = Math.round(clampVal(document.getElementById('cfgFo').value, 0, 1440, defExaust));
+    let eVVal = document.getElementById('cfgEv').checked ? 1 : 0;
     let vOVal = Math.round(clampVal(document.getElementById('cfgVo').value, 0, 1440, 1));
     let vFVal = Math.round(clampVal(document.getElementById('cfgVf').value, 0, 1440, 2));
 
     // Travas de segurança, Sifão Térmico Pós-AC & HVAC
+    let tOffsetExtVal = Math.round(clampVal(document.getElementById('cfgTOffsetExt') ? document.getElementById('cfgTOffsetExt').value : -0.2, -5.0, 5.0, -0.2) * 10) / 10;
     let tCongelaVal = Math.round(clampVal(document.getElementById('cfgTCongela') ? document.getElementById('cfgTCongela').value : 15.0, 5.0, 25.0, 15.0) * 10) / 10;
     let tHistereseArVal = Math.round(clampVal(document.getElementById('cfgTHistereseAr') ? document.getElementById('cfgTHistereseAr').value : 1.0, 0.0, 5.0, 1.0) * 10) / 10;
     let tPosMetaVal = Math.round(clampVal(document.getElementById('cfgTPosMeta') ? document.getElementById('cfgTPosMeta').value : 5, 0, 60, 5));
@@ -388,11 +406,13 @@ async function salvarFormClima() {
     configClima[f].uN = uAlvoVal; // retrocompatibilidade
     configClima[f].uX = uAlvoVal; // retrocompatibilidade
     configClima[f].eO = eOVal;
+    configClima[f].eV = eVVal;
     configClima[f].vO = vOVal;
     configClima[f].vF = vFVal;
     configClima[f].vU = document.getElementById('cfgVu').checked ? 1 : 0;
 
     configClima.hvac = {
+        tOffsetExt: tOffsetExtVal,
         tCongela: tCongelaVal,
         tHistereseAr: tHistereseArVal,
         tPosMeta: tPosMetaVal,
@@ -416,6 +436,7 @@ async function salvarFormClima() {
     ];
     btns.forEach(b => { if (b.el) b.el.textContent = "Gravando no Banco e Placa..."; });
     if (await enviarComando({ config: JSON.stringify(configClima) })) {
+        sincronizarOffsetExternoUi();
         btns.forEach(b => { if (b.el) b.el.textContent = "✅ Salvo no Banco e Placa!"; });
         
         // Recarrega do banco e atualiza gráficos/simulador imediatamente
@@ -424,6 +445,9 @@ async function salvarFormClima() {
             if (typeof limitAtual !== 'undefined') carregarDados(limitAtual, true);
         }, 500);
     } else {
+        configClima = configClimaAnterior;
+        carregarFormClima();
+        sincronizarOffsetExternoUi();
         btns.forEach(b => { if (b.el) b.el.textContent = "❌ Falhou!"; });
     }
     setTimeout(() => { btns.forEach(b => { if (b.el) b.el.innerHTML = b.def; }); }, 3000);
@@ -672,12 +696,12 @@ function renderizarInfoFase(faseNome, isPendente = false) {
             desc = 'Sistema em repouso absoluto. Nenhum relé será acionado pelo algoritmo automático. Ideal para higienização da estufa e manutenção dos equipamentos.';
             break;
         case 'Pinagem':
-            icon = '🍄'; temp = `Máx ${configClima["1"].tX} °C`; umid = `Alvo ${configClima["1"].uA || configClima["1"].uN || 95}%`; fae = `${configClima["1"].eO ?? configClima["1"].fO} min após ciclo`;
+            icon = '🍄'; temp = `Máx ${configClima["1"].tX} °C`; umid = `Alvo ${configClima["1"].uA || configClima["1"].uN || 95}%`; fae = `${configClima["1"].eO ?? configClima["1"].fO} min após ciclo${configClima["1"].eV == 1 ? ' (+ ventilador)' : ''}`;
             vento = formatVento(configClima["1"]);
             desc = 'Foco total em induzir o micélio a formar primórdios (alfinetes). Exige altíssima umidade e oxigenação constante para simular o orvalho do amanhecer.';
             break;
         case 'Frutificacao':
-            icon = '🌳'; temp = `Máx ${configClima["2"].tX} °C`; umid = `Alvo ${configClima["2"].uA || configClima["2"].uN || 92}%`; fae = `${configClima["2"].eO ?? configClima["2"].fO} min após ciclo`;
+            icon = '🌳'; temp = `Máx ${configClima["2"].tX} °C`; umid = `Alvo ${configClima["2"].uA || configClima["2"].uN || 92}%`; fae = `${configClima["2"].eO ?? configClima["2"].fO} min após ciclo${configClima["2"].eV == 1 ? ' (+ ventilador)' : ''}`;
             vento = formatVento(configClima["2"]);
             desc = 'Umidade levemente reduzida para permitir que o suor na pele do cogumelo evapore, o que força as paredes celulares a puxar água do bolo e crescer.';
             break;

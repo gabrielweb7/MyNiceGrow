@@ -98,12 +98,16 @@ const [resDados, resFw] = await Promise.all(promises);
 
         document.getElementById('valTi').textContent = Number.isFinite(ti) ? (ti.toFixed(1) + ' °C') : '-- °C';
         document.getElementById('valUi').textContent = Number.isFinite(ui) ? (ui.toFixed(1) + ' %') : '-- %';
-        document.getElementById('valTe').textContent = Number.isFinite(te) ? (te.toFixed(1) + ' °C') : '-- °C';
+        const offsetTe = Number.isFinite(window.tempExtOffset) ? window.tempExtOffset : -0.2;
+        const teCorrigida = Number.isFinite(te) ? te + offsetTe : NaN;
+        document.getElementById('valTe').textContent = Number.isFinite(teCorrigida) ? (teCorrigida.toFixed(1) + ' °C') : '-- °C';
+        const elTeOffset = document.getElementById('valTeOffset');
+        if (elTeOffset) elTeOffset.textContent = Number.isFinite(te) ? `Bruto ${te.toFixed(1)} °C · Offset ${offsetTe >= 0 ? '+' : '−'}${Math.abs(offsetTe).toFixed(1)} °C` : 'Bruto -- · Sensor externo offline';
         document.getElementById('valUe').textContent = Number.isFinite(ue) ? ('Umid: ' + ue.toFixed(1) + ' %') : 'Umid: -- %';
         
         // Aplica paleta dinâmica nos cards
         window.ultimoRegistroRecebido = ultimo;
-        atualizarCoresDinamicas(ti, ui, te, ultimo.fase);
+        atualizarCoresDinamicas(ti, ui, Number.isFinite(teCorrigida) ? teCorrigida : te, ultimo.fase);
         checarAlertasCriticos(ultimo, diffMinutos);
         
         let agoraTime = Date.now();
@@ -262,6 +266,7 @@ const [resDados, resFw] = await Promise.all(promises);
         const dHumInt = [], dHumExt = [], dHumIntProj = [], dHumExtProj = [];
         const dLuz = [], dUmid = [], dVento = [], dExaust = [], dAr = [];
 
+        const offsetExtGrafico = Number.isFinite(window.tempExtOffset) ? window.tempExtOffset : -0.2;
         let lastTi = null, lastTe = null, lastHi = null, lastHe = null;
 
         amostras.forEach(d => {
@@ -272,7 +277,7 @@ const [resDados, resFw] = await Promise.all(promises);
             const hE = parseFloat(d.hum_ext);
 
             if (tI > -40 && tI < 60) lastTi = tI;
-            if (tE > -40 && tE < 60) lastTe = tE;
+            if (tE > -40 && tE < 60) lastTe = tE + offsetExtGrafico;
             if (hI > 0 && hI <= 100) lastHi = hI;
             if (hE > 0 && hE <= 100) lastHe = hE;
 
