@@ -173,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "uGuardaCorte" => $uGuardaCorte,
             "uRetornoAlvo" => $uRetornoAlvo,
             "uGuardaRetorno" => $uGuardaRetorno,
-            "tEvapPre" => (int)round($clampNum($srcHvac['tEvapPre'] ?? null, 0, 15, 4)),
+            "tEvapPre" => 0, // Pré-resfriamento evaporativo permanece desativado no firmware
             "tEvapAnt" => round($clampNum($srcHvac['tEvapAnt'] ?? null, 0.0, 1.5, 0.3), 1),
             "tEvapCool" => (int)round($clampNum($srcHvac['tEvapCool'] ?? null, 10, 180, 45))
         ];

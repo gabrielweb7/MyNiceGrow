@@ -238,7 +238,7 @@ function sincronizarUiMetaAr() {
     const tHist = parseF(inpHist, 0.0, 5.0, 1.0);
     const metaDesliga = Math.max(tCong + 0.2, tX - tHist);
     const prefixo = info.temFaseClima ? info.nome : `Ex. ${info.nome}`;
-    badge.textContent = `${prefixo}: Liga estufa ${tX.toFixed(1)}°C ➔ Desliga quarto < ${metaDesliga.toFixed(1)}°C`;
+    badge.textContent = `${prefixo}: Liga AC ≥ ${tX.toFixed(1)}°C ➔ Desliga < ${metaDesliga.toFixed(1)}°C`;
 }
 
 function sincronizarUiSifaoDelta() {
@@ -249,13 +249,11 @@ function sincronizarUiSifaoDelta() {
         const v = parseFloat(String(el.value).replace(',', '.'));
         return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : def;
     };
-    const dLiga = parseF(document.getElementById('cfgTDeltaExt'), 0.1, 5.0, 0.4);
-    const dDesliga = Math.min(dLiga, parseF(document.getElementById('cfgTDeltaSaida'), 0.0, 2.0, 0.1));
-    const info = obterConfigFaseAtiva();
-    const tRef = info.tX;
-    const tLigaSala = tRef - dLiga;
-    const prefixo = info.temFaseClima ? info.nome : `Ex. ${info.nome}`;
-    badge.textContent = `${prefixo} (${tRef.toFixed(1)}°C): Puxa se quarto ≤ ${tLigaSala.toFixed(1)}°C • Para na dif. de ${dDesliga.toFixed(1)}°C`;
+    const hv = configClima.hvac || {};
+    const dLiga = parseF(document.getElementById('cfgTDeltaExt'), 0.1, 5.0, Number(hv.tDeltaExt ?? 0.3));
+    const dDesliga = Math.min(dLiga, parseF(document.getElementById('cfgTDeltaSaida'), 0.0, 2.0, Number(hv.tDeltaSaida ?? 0.1)));
+    const uCorte = parseF(document.getElementById('cfgUGuardaCorte'), 80.0, 100.0, Number(hv.uGuardaCorte ?? 88));
+    badge.textContent = `Sifão pós-AC: inicia se quarto ≥ ${dLiga.toFixed(1)}°C mais frio que estufa; para abaixo de ${dDesliga.toFixed(1)}°C de diferença • pausa se UR < ${uCorte.toFixed(0)}%`;
 }
 
 function calculaBulboUmidoStull(t, rh) {

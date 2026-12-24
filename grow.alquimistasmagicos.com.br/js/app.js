@@ -39,9 +39,9 @@ const [resDados, resFw] = await Promise.all(promises);
                 window.modoArNuvem = parseInt(fwData.modoAr);
             }
             if (fwData.gitHash && fwData.gitHash !== 'Desconhecido') {
-                document.getElementById('txtGitHash').textContent = `Versão: 1.7.2 (${fwData.gitHash})`;
+                document.getElementById('txtGitHash').textContent = `Versão: 1.7.3 (${fwData.gitHash})`;
             } else {
-                document.getElementById('txtGitHash').textContent = `Versão: 1.7.2`;
+                document.getElementById('txtGitHash').textContent = `Versão: 1.7.3`;
             }
             atualizarDadosViewConfig();
         }

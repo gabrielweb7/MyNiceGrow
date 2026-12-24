@@ -201,23 +201,33 @@ function toggleDatasetReles(index, elId) {
     }
 }
 
-let syncZoomRaf = null;
 let isSyncingZoom = false;
+let syncZoomTimer = null;
+let pendingZoomSource = null;
+let lastSyncZoomAt = 0;
+let chartPanning = false;
 
 function syncZoom(sourceChart) {
     if (isSyncingZoom) return;
-    const min = sourceChart.scales.x.min;
-    const max = sourceChart.scales.x.max;
+    pendingZoomSource = sourceChart;
     zoomManualUsuario = true;
     zoomAtivo3h = false;
     zoomAtivoFuturo = false;
     atualizarTextoBtnZoom();
-    if (syncZoomRaf) cancelAnimationFrame(syncZoomRaf);
-    syncZoomRaf = requestAnimationFrame(() => {
+    if (syncZoomTimer) return;
+    const waitMs = Math.max(0, 40 - (performance.now() - lastSyncZoomAt));
+    syncZoomTimer = setTimeout(() => {
+        syncZoomTimer = null;
+        const source = pendingZoomSource;
+        pendingZoomSource = null;
+        if (!source || !source.scales.x) return;
+        const min = source.scales.x.min;
+        const max = source.scales.x.max;
+        lastSyncZoomAt = performance.now();
         isSyncingZoom = true;
         try {
             [chartUmid, chartTemp, chartReles].forEach(c => {
-                if (c && c !== sourceChart) {
+                if (c && c !== source) {
                     if (typeof c.zoomScale === 'function') {
                         c.zoomScale('x', { min, max }, 'none');
                     } else {
@@ -230,7 +240,8 @@ function syncZoom(sourceChart) {
         } finally {
             isSyncingZoom = false;
         }
-    });
+        if (pendingZoomSource) syncZoom(pendingZoomSource);
+    }, waitMs);
 }
 
 const crosshairPlugin = {
@@ -419,6 +430,9 @@ function baseOptions(yScale) {
         normalized: true, // Pula busca e ordenação interna no Chart.js (ganho massivo de FPS)
         interaction: { mode: 'index', intersect: false },
         onHover: (e, elements, chart) => {
+            // Durante o pan, o Chart.js já redesenha o gráfico arrastado.
+            // Evita disparar mais dois renders cruzados para cada movimento.
+            if (chartPanning) return;
             if (elements.length > 0) {
                 const dataIndex = elements[0].index;
                 if (dataIndex === lastHoverIdx) return; // Evita repintar se o ponteiro ainda está no mesmo minuto
@@ -480,7 +494,17 @@ function baseOptions(yScale) {
                 limits: {
                     x: { minRange: 15 * 60000 } // Limita zoom in a 15 minutos (evita ver as quebras de passo do chartjs)
                 },
-                pan: { enabled: true, mode: 'x', threshold: 10, onPan: ({chart}) => syncZoom(chart) },
+                pan: {
+                    enabled: true,
+                    mode: 'x',
+                    threshold: 10,
+                    onPanStart: () => { chartPanning = true; },
+                    onPan: ({chart}) => syncZoom(chart),
+                    onPanComplete: ({chart}) => {
+                        chartPanning = false;
+                        syncZoom(chart);
+                    }
+                },
                 zoom: { wheel: { enabled: true, speed: 0.1 }, pinch: { enabled: true }, mode: 'x', onZoom: ({chart}) => syncZoom(chart) }
             }
         },

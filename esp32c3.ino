@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v463 (Offset calibrável no sensor externo)
+//  Versão Atual: v465 (Retoma a etapa do ciclo após reinício)
 // ============================================================
 
-#define FW_VERSION 463
+#define FW_VERSION 465
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -156,6 +156,8 @@ struct EstadoCicloVentilacao {
   bool pedidoSifaoPendente = false;
   bool exaustaoPausada = false;
   unsigned long inicioPausaExaustaoMs = 0;
+  bool suspensoSensor = false;
+  unsigned long inicioSuspensaoSensorMs = 0;
 };
 
 EstadoCicloVentilacao cicloVentilacao;
@@ -304,6 +306,13 @@ PerfilClimatico obterPerfil(FaseCultivo f) {
   return perfis[0];
 }
 
+void salvarEtapaCicloVentilacao(EtapaCicloVentilacao etapa, FaseCultivo fase) {
+  prefs.begin("grow", false);
+  prefs.putUChar("cyEtapa", (uint8_t)etapa);
+  prefs.putUChar("cyFase", (uint8_t)fase);
+  prefs.end();
+}
+
 void reiniciarCicloVentilacao(unsigned long agora, FaseCultivo fase) {
   cicloVentilacao.etapa = CICLO_VENTO_UMIDADE;
   cicloVentilacao.inicioEtapaMs = agora;
@@ -312,6 +321,35 @@ void reiniciarCicloVentilacao(unsigned long agora, FaseCultivo fase) {
   cicloVentilacao.pedidoSifaoPendente = false;
   cicloVentilacao.exaustaoPausada = false;
   cicloVentilacao.inicioPausaExaustaoMs = 0;
+  salvarEtapaCicloVentilacao(cicloVentilacao.etapa, fase);
+}
+
+void inicializarOuRestaurarCicloVentilacao(unsigned long agora, FaseCultivo fase) {
+  if (cicloVentilacao.inicializado && cicloVentilacao.fase == fase) return;
+  if (fase == FASE_STANDBY || fase == FASE_SECAGEM) {
+    reiniciarCicloVentilacao(agora, fase);
+    return;
+  }
+
+  prefs.begin("grow", true);
+  bool temEtapaSalva = prefs.isKey("cyEtapa") && prefs.isKey("cyFase");
+  uint8_t etapaSalva = prefs.getUChar("cyEtapa", (uint8_t)CICLO_VENTO_UMIDADE);
+  uint8_t faseSalvaCiclo = prefs.getUChar("cyFase", (uint8_t)FASE_STANDBY);
+  prefs.end();
+  if (temEtapaSalva && faseSalvaCiclo == (uint8_t)fase && etapaSalva <= (uint8_t)CICLO_EXAUSTAO) {
+    cicloVentilacao.etapa = (EtapaCicloVentilacao)etapaSalva;
+    cicloVentilacao.inicioEtapaMs = agora;
+    cicloVentilacao.fase = fase;
+    cicloVentilacao.inicializado = true;
+    cicloVentilacao.pedidoSifaoPendente = false;
+    cicloVentilacao.exaustaoPausada = false;
+    cicloVentilacao.inicioPausaExaustaoMs = 0;
+    cicloVentilacao.suspensoSensor = false;
+    cicloVentilacao.inicioSuspensaoSensorMs = 0;
+    Serial.printf("♻️ [CICLO RESTORE] Etapa %u restaurada; duração reinicia por segurança.\n", etapaSalva);
+  } else {
+    reiniciarCicloVentilacao(agora, fase);
+  }
 }
 
 void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const PerfilClimatico& pf,
@@ -321,12 +359,12 @@ void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const Perfil
   umidificadorLigado = false;
   exaustorLigado = false;
 
-  if (fase == FASE_STANDBY || fase == FASE_SECAGEM) {
-    if (!cicloVentilacao.inicializado || cicloVentilacao.fase != fase) reiniciarCicloVentilacao(agora, fase);
-    return;
-  }
-  if (!cicloVentilacao.inicializado || cicloVentilacao.fase != fase) {
-    reiniciarCicloVentilacao(agora, fase);
+  inicializarOuRestaurarCicloVentilacao(agora, fase);
+  if (fase == FASE_STANDBY || fase == FASE_SECAGEM) return;
+  if (cicloVentilacao.suspensoSensor) {
+    cicloVentilacao.inicioEtapaMs += agora - cicloVentilacao.inicioSuspensaoSensorMs;
+    cicloVentilacao.suspensoSensor = false;
+    cicloVentilacao.inicioSuspensaoSensorMs = 0;
   }
   if (pedirSifao) cicloVentilacao.pedidoSifaoPendente = true;
 
@@ -359,13 +397,16 @@ void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const Perfil
     if (cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
       cicloVentilacao.etapa = CICLO_PAUSA_INTERNA;
       cicloVentilacao.inicioEtapaMs = agora;
+      salvarEtapaCicloVentilacao(cicloVentilacao.etapa, fase);
     } else if (cicloVentilacao.etapa == CICLO_PAUSA_INTERNA) {
       cicloVentilacao.etapa = CICLO_EXAUSTAO;
       cicloVentilacao.inicioEtapaMs = agora;
+      salvarEtapaCicloVentilacao(cicloVentilacao.etapa, fase);
     } else {
       cicloVentilacao.etapa = CICLO_VENTO_UMIDADE;
       cicloVentilacao.inicioEtapaMs = agora;
       cicloVentilacao.pedidoSifaoPendente = false;
+      salvarEtapaCicloVentilacao(cicloVentilacao.etapa, fase);
     }
   }
 
@@ -1669,10 +1710,10 @@ void executarMotor(unsigned long agora) {
   if (!sensoresFrioOk || !aproveitandoArGelado || tempInt <= tempSifaoMin) {
     // Apenas pausa a injeção abaixo do piso sem destruir a janela Pós-AC configurada
     injecaoFriaTermoOk = false;
-  } else if (tempExtControle <= (tempInt + 0.2f)) {
+  } else if (tempExtControle <= (tempInt - tempDeltaArExt)) {
     // Na janela Pós-AC o quarto acabou de ser resfriado: garante os minutos configurados mesmo se o delta já for pequeno
     injecaoFriaTermoOk = true;
-  } else if (tempExtControle >= (tempInt + 0.6f)) {
+  } else if (tempExtControle >= (tempInt - tempDeltaSaidaExt)) {
     injecaoFriaTermoOk = false;
   }
 
@@ -2421,7 +2462,15 @@ void loop() {
       executarMotor(agora);
       aplicarSeguranca();
     } else {
-      if (!cicloVentilacao.inicializado || cicloVentilacao.fase != faseAtual) reiniciarCicloVentilacao(agora, faseAtual);
+      if (faseAtual != FASE_STANDBY && faseAtual != FASE_SECAGEM) {
+        inicializarOuRestaurarCicloVentilacao(agora, faseAtual);
+        if (!cicloVentilacao.suspensoSensor) {
+          cicloVentilacao.suspensoSensor = true;
+          cicloVentilacao.inicioSuspensaoSensorMs = agora;
+        }
+      } else if (!cicloVentilacao.inicializado || cicloVentilacao.fase != faseAtual) {
+        reiniciarCicloVentilacao(agora, faseAtual);
+      }
       // FALHA CRÍTICA DO SENSOR SHT30:
       releUmidific = false;  // Não injeta água as cegas
       if (faseAtual != FASE_STANDBY) {
@@ -2436,7 +2485,6 @@ void loop() {
       // reinicia um ciclo interno completo antes de permitir exaustão.
       if (faseAtual != FASE_STANDBY && faseAtual != FASE_SECAGEM) {
         releExaustExt = false;
-        reiniciarCicloVentilacao(agora, faseAtual);
       } else {
         releExaustExt = (faseAtual == FASE_SECAGEM);
       }

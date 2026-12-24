@@ -530,12 +530,12 @@
                                     </div>
                                     <div class="grid grid-cols-2 gap-3.5">
                                         <div>
-                                            <label for="cfgTx" class="text-xs text-slate-300 block mb-1.5 font-medium">Temp. Máxima</label>
+                                            <label for="cfgTx" class="text-xs text-slate-300 block mb-1.5 font-medium">Limite para ligar AC</label>
                                             <div class="relative">
                                                 <input type="number" step="0.1" id="cfgTx" oninput="sincronizarUiMetaAr()" class="w-full bg-slate-900/90 text-amber-400 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-8 text-center outline-none focus:border-amber-500 transition">
                                                 <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">°C</span>
                                             </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Aciona o AC acima deste valor</span>
+                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Usa o sensor externo corrigido; se offline, usa a temperatura interna</span>
                                         </div>
                                         <div>
                                             <label for="cfgUa" class="text-xs text-slate-300 block mb-1.5 font-medium">Umidade Alvo</label>
@@ -632,7 +632,7 @@
                             <div class="bg-slate-800/40 p-5 rounded-xl border border-cyan-500/30 space-y-4">
                                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <span class="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2"><span>🌬️</span> Exaustor Pós-AC &amp; Proteção Automática</span>
-                                    <span class="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 rounded-full font-semibold">Trava automática: quarto ≤ estufa − 0,3°C e umidade ≥ 88%</span>
+                                    <span class="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 rounded-full font-semibold">Sifão pós-AC: diferença térmica configurada + guarda de umidade</span>
                                 </div>
                                 <div class="bg-slate-900/70 p-4 rounded-xl border border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <div class="space-y-1 flex-1 min-w-0">
@@ -668,7 +668,7 @@
                                                 <input type="number" step="0.1" min="0.0" max="5.0" id="cfgTHistereseAr" value="1.0" oninput="sincronizarUiMetaAr()" class="w-full bg-slate-900/90 text-sky-300 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-8 text-center outline-none focus:border-sky-500 transition">
                                                 <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">°C</span>
                                             </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Quarto &lt; (T.Máx − este valor) desliga AC</span>
+                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Referência de controle &lt; (limite − este valor) desliga AC</span>
                                         </div>
                                         <div>
                                             <label for="cfgTPosMeta" class="text-xs text-slate-300 block mb-1.5 font-medium">Tempo Extra Após Meta</label>
@@ -698,7 +698,7 @@
                                                 <input type="number" step="0.1" min="5" max="25" id="cfgTCongela" value="15.0" oninput="sincronizarUiMetaAr()" class="w-full bg-slate-900/90 text-cyan-300 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-8 text-center outline-none focus:border-cyan-500 transition">
                                                 <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">°C</span>
                                             </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Corta o AC se cair abaixo desta temp.</span>
+                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Corta o AC se a temperatura interna da estufa cair abaixo desta temp.</span>
                                         </div>
                                         <div>
                                             <label for="cfgTCorteLuz" class="text-xs text-slate-300 block mb-1.5 font-medium">Desligar Luz p/ Calor</label>
@@ -927,16 +927,16 @@
     <!-- FOOTER FIXO (SEMPRE PRESENTE NAS DUAS VIEWS) -->
     <footer class="text-center text-[10px] text-slate-500 pt-6 pb-24 sm:pb-6 border-t border-slate-800/40 space-y-1">
         <div>Grow de Cogumelos — IoT Cloud System — Dados atualizados a cada 60 segundos</div>
-        <div id="txtGitHash" onclick="window.location.href='lab.html'" title="Lab Nerd 360°" class="text-emerald-400 font-bold tracking-widest text-xs drop-shadow-[0_0_8px_rgba(52,211,153,0.7)] cursor-pointer select-none">Versão: 1.7.2</div>
+        <div id="txtGitHash" onclick="window.location.href='lab.html'" title="Lab Nerd 360°" class="text-emerald-400 font-bold tracking-widest text-xs drop-shadow-[0_0_8px_rgba(52,211,153,0.7)] cursor-pointer select-none">Versão: 1.7.3</div>
     </footer>
     <script src="js/vendor/charts-bundle.min.js?v=1.7.0" defer></script>
 
     <!-- Módulos da Aplicação (Organizados e Otimizados) -->
     <script src="js/state-api.js?v=1.7.0" defer></script>
     <script src="js/predictor.js?v=1.8.6" defer></script>
-    <script src="js/charts.js?v=1.7.1" defer></script>
-    <script src="js/config-clima.js?v=1.8.6" defer></script>
+    <script src="js/charts.js?v=1.7.2" defer></script>
+    <script src="js/config-clima.js?v=1.8.8" defer></script>
     <script src="js/protocols-alerts.js?v=1.8.0" defer></script>
-    <script src="js/app.js?v=1.7.5" defer></script>
+    <script src="js/app.js?v=1.7.6" defer></script>
 </body>
 </html>
