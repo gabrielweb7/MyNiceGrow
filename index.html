@@ -453,8 +453,8 @@
             </div>
 
             <!-- Layout Sidebar (Desktop) + Pills (Mobile) -->
-            <div class="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
-                <aside class="glass rounded-2xl p-2 border border-slate-700/60 shadow-lg flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar lg:sticky lg:top-20">
+            <div class="config-layout items-start">
+                <aside class="config-nav glass rounded-2xl p-2 border border-slate-700/60 shadow-lg flex gap-1.5 overflow-x-auto no-scrollbar">
                     <button onclick="trocarAbaConfig('clima')" id="tabBtnClima" class="text-left px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-bold flex items-center gap-3 transition-all bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 shadow-md shrink-0">
                         <span class="text-base">🌡️</span>
                         <span class="flex flex-col leading-tight">
@@ -499,7 +499,7 @@
                     </button>
                 </aside>
 
-                <div class="min-w-0 space-y-6">
+                <div class="config-pages space-y-6">
                     <!-- PÁGINA 1: CLIMA & FASES -->
                     <div id="tabContentClima" class="space-y-5">
                         <div class="glass rounded-2xl p-5 md:p-7 border border-slate-700/60 shadow-xl space-y-6">
@@ -628,7 +628,7 @@
                                 </p>
                             </div>
 
-                            <div class="grid grid-cols-1 xl:grid-cols-[1.35fr_0.9fr] gap-5 items-stretch">
+                            <div class="hvac-layout items-stretch">
                                 <section class="rounded-2xl border border-cyan-500/20 bg-gradient-to-br from-slate-800/80 to-slate-900/70 p-5 md:p-6 space-y-5">
                                     <div class="flex items-start gap-3">
                                         <div class="w-10 h-10 shrink-0 rounded-xl bg-cyan-500/10 border border-cyan-400/20 grid place-items-center text-lg">❄️</div>
@@ -638,7 +638,7 @@
                                         </div>
                                     </div>
 
-                                    <div class="rounded-xl border border-violet-400/20 bg-violet-400/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="sensor-offset-card rounded-xl border border-violet-400/20 bg-violet-400/5 p-4 flex items-center justify-between gap-3">
                                         <div>
                                             <label for="cfgTOffsetExt" class="text-xs text-violet-200 font-semibold">Correção do sensor externo</label>
                                             <p class="text-[11px] text-slate-400 mt-1">Controle usa leitura bruta + correção. A telemetria bruta continua preservada.</p>
@@ -647,10 +647,10 @@
                                             <input type="number" step="0.1" min="-5" max="5" id="cfgTOffsetExt" value="-0.2" class="w-full bg-slate-950/80 text-violet-300 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-10 text-center outline-none focus:border-violet-400 transition">
                                             <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">°C</span>
                                         </div>
-                                        <span class="text-[11px] text-violet-200 sm:max-w-32">Aplicado: <strong id="offsetExtAplicado">−0,2 °C</strong></span>
+                                        <span class="offset-applied text-[11px] text-violet-200">Aplicado: <strong id="offsetExtAplicado">−0,2 °C</strong></span>
                                     </div>
 
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div class="hvac-fields">
                                         <div class="rounded-xl border border-slate-700/70 bg-slate-950/35 p-3.5">
                                             <label for="cfgTHistereseAr" class="text-xs text-slate-200 font-semibold">Queda para desligar</label>
                                             <div class="relative mt-2"><input type="number" step="0.1" min="0" max="5" id="cfgTHistereseAr" value="1.0" class="w-full bg-slate-900 text-sky-300 text-lg font-bold border border-slate-700 rounded-lg p-2.5 pr-9 text-center outline-none focus:border-sky-400"><span class="absolute right-3 top-3 text-xs text-slate-500">°C</span></div>
@@ -681,7 +681,7 @@
                                         <div class="relative mt-2"><input type="number" step="1" min="10" max="180" id="cfgTMaxRun" value="45" class="w-full bg-slate-900 text-amber-300 text-lg font-bold border border-slate-700 rounded-lg p-2.5 pr-10 text-center outline-none focus:border-amber-400"><span class="absolute right-3 top-3 text-xs text-slate-500">min</span></div>
                                         <p class="text-[11px] text-slate-500 mt-2">Ao atingir o limite, pausa o AC por 10 min antes de permitir uma nova partida.</p>
                                     </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3">
+                                    <div class="safety-fields">
                                         <div class="rounded-xl border border-slate-700/70 bg-slate-950/35 p-3.5">
                                             <label for="cfgTCongela" class="text-xs text-slate-200 font-semibold">Corte do AC por frio interno</label>
                                             <div class="relative mt-2"><input type="number" step="0.1" min="5" max="25" id="cfgTCongela" value="15.0" class="w-full bg-slate-900 text-cyan-300 text-lg font-bold border border-slate-700 rounded-lg p-2.5 pr-9 text-center outline-none focus:border-cyan-400"><span class="absolute right-3 top-3 text-xs text-slate-500">°C</span></div>
