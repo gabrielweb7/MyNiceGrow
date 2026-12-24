@@ -17,10 +17,27 @@ const probe = `<script>
 window.smokeErrors = [];
 window.addEventListener('error', e => smokeErrors.push(e.message || 'resource error'));
 window.addEventListener('unhandledrejection', e => smokeErrors.push(String(e.reason)));
+window.smokeChecks = {};
+setTimeout(() => {
+ try {
+   document.getElementById('btnZoomFuturo').click();
+   smokeChecks.zoomFuturo = typeof zoomAtivoFuturo !== 'undefined' && zoomAtivoFuturo;
+   document.getElementById('btnResetZoom').click();
+   smokeChecks.zoomFoco = typeof zoomAtivo3h !== 'undefined' && zoomAtivo3h;
+   abrirConfig('clima');
+   for (const aba of ['clima', 'hvac', 'luz']) {
+      trocarAbaConfig(aba);
+      const id = 'tabContent' + aba[0].toUpperCase() + aba.slice(1);
+      smokeChecks[aba] = !document.getElementById(id).classList.contains('hidden');
+   }
+   fecharConfig();
+   smokeChecks.volta = !document.getElementById('viewDashboard').classList.contains('hidden');
+ } catch (e) { smokeErrors.push(String(e)); }
+}, 1800);
 setTimeout(() => {
  const el = document.createElement('pre');
  el.id = 'smoke-result';
- el.textContent = JSON.stringify({errors: smokeErrors, status: document.getElementById('statusText')?.textContent, canvas: !!document.getElementById('canvasReles'), largura: window.innerWidth, larguraGrafico: document.getElementById('canvasReles')?.getBoundingClientRect().width, chart: typeof Chart !== 'undefined', dados: !!window.dadosTelemetriaAtuais?.length});
+ el.textContent = JSON.stringify({checks: smokeChecks, errors: smokeErrors, status: document.getElementById('statusText')?.textContent, canvas: !!document.getElementById('canvasReles'), largura: window.innerWidth, larguraGrafico: document.getElementById('canvasReles')?.getBoundingClientRect().width, chart: typeof Chart !== 'undefined', dados: !!window.dadosTelemetriaAtuais?.length});
  document.body.appendChild(el);
  fetch('/smoke-report', {method:'POST', body: el.textContent});
 }, 3500);
@@ -30,7 +47,7 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/smoke-report') {
         let body = ''; req.on('data', c => body += c); req.on('end', () => {
             received = true; clearTimeout(deadline); const r = JSON.parse(body);
-            console.log(r); if (r.errors.length || !r.canvas || !r.chart || !r.dados || !(r.larguraGrafico > 0)) process.exitCode = 1;
+            console.log(r); if (Object.values(r.checks || {}).some(v => !v) || Object.keys(r.checks || {}).length !== 6 || r.errors.length || !r.canvas || !r.chart || !r.dados || !(r.larguraGrafico > 0)) process.exitCode = 1;
             res.end('ok'); server.close();
         }); return;
     }
@@ -68,3 +85,4 @@ server.listen(0, '127.0.0.1', () => {
                 fs.rm(profile, {recursive: true, force: true, maxRetries: 3}, () => {});
         });
 });
+
