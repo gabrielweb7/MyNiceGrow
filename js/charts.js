@@ -440,7 +440,13 @@ function baseOptions(yScale) {
                     if (touchMode) atualizarInspetorGrafico(dataIndex);
                     [chartUmid, chartTemp, chartReles].forEach(c => {
                         if (c && c !== chart) {
-                            const activeElements = c.data.datasets.map((_, i) => ({ datasetIndex: i, index: dataIndex }));
+                            // Séries históricas e projetadas podem ter comprimentos diferentes.
+                            const activeElements = c.data.datasets.flatMap((dataset, i) => {
+                                const point = dataset.data && dataset.data[dataIndex];
+                                const element = c.getDatasetMeta(i).data[dataIndex];
+                                return point && point.y != null && element
+                                    ? [{ datasetIndex: i, index: dataIndex }] : [];
+                            });
                             c.setActiveElements(activeElements);
                             if (!touchMode && c.tooltip) {
                                 c.tooltip.setActiveElements(activeElements, e);
