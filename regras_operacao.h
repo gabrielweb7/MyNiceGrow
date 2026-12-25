@@ -1,6 +1,14 @@
 #pragma once
 #include <stdint.h>
 
+// Modos do painel: 0 automático, 1 ligado manual, 2 desligado manual.
+inline bool resolverSaidaManual(bool pedidoAutomatico, int modo, bool bloqueio) {
+  if (bloqueio) return false;
+  if (modo == 1) return true;
+  if (modo == 2) return false;
+  return pedidoAutomatico;
+}
+
 // Regras independentes do hardware, também usadas nos testes de regressão.
 inline bool atualizarCorteLuz(bool corteAnterior, bool leituraValida, float temperatura, float limite) {
   if (!leituraValida) return corteAnterior;

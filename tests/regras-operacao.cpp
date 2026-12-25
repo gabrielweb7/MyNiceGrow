@@ -2,6 +2,13 @@
 #include "../regras_operacao.h"
 
 int main() {
+  assert(resolverSaidaManual(false, 1, false));
+  assert(resolverSaidaManual(true, 1, false));
+  assert(!resolverSaidaManual(true, 2, false));
+  assert(!resolverSaidaManual(false, 1, true));
+  assert(resolverSaidaManual(true, 0, false));
+  assert(!resolverSaidaManual(false, 0, false));
+  assert(!resolverSaidaManual(true, 0, true));
   assert(horarioNoturnoLuz(20) && horarioNoturnoLuz(23) && horarioNoturnoLuz(0) && horarioNoturnoLuz(7));
   assert(!horarioNoturnoLuz(8) && !horarioNoturnoLuz(19) && !horarioNoturnoLuz(-1) && !horarioNoturnoLuz(24));
   assert(!atualizarCorteLuz(false, true, 32.9f, 33.0f));

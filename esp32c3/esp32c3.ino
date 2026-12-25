@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v474 (Correção de tempo e corte do AC)
+//  Versão Atual: v475 (Prioridade manual nas saídas)
 // ============================================================
 
-#define FW_VERSION 474
+#define FW_VERSION 475
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -1272,8 +1272,11 @@ void atualizarFiltroExt(float tE, float hE) {
 }
 
 void aplicarReles() {
-  if (corteTermicoLuz) releLuz = false;
-  if (!sensorIntOk) releArCond = false;
+  // A última decisão antes de escrever nos pinos respeita o modo manual.
+  // Proteções térmicas e perda do sensor interno continuam tendo prioridade.
+  releLuz = resolverSaidaManual(releLuz, (int)modoLuz, corteTermicoLuz);
+  bool bloqueioAr = !sensorIntOk || atualizarCorteCongela();
+  releArCond = resolverSaidaManual(releArCond, (int)modoAr, bloqueioAr);
   unsigned long agora = millis();
   bool alterou = false;
 
@@ -1300,7 +1303,8 @@ void aplicarReles() {
     digitalWrite(PIN_RELE_LUZ, releLuz ? LOW : HIGH);
     const char* motivo = corteTermicoLuz ? "corte_termico" :
       releLuz && retornoTermicoLuz ? "retorno_termico" :
-      modoLuz != LUZ_AUTO ? "comando_manual" :
+      modoLuz == LUZ_FORCADA_ON ? "manual_ligado" :
+      modoLuz == LUZ_FORCADA_OFF ? "manual_desligado" :
       (faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM) ? "fase" :
       !horaValida ? "horario_reserva" : "horario";
     registrarEventoRele("luz", releLuz, motivo);
@@ -1396,7 +1400,8 @@ void aplicarReles() {
       }
       digitalWrite(PIN_RELE_AR_COND, lastReleArCond ? RELE_AR_NIVEL_LIGADO : RELE_AR_NIVEL_DESLIGADO);
       registrarEventoRele("ar", lastReleArCond, !sensorIntOk ? "sensor_interno_indisponivel" :
-        corteCongelaHisterese ? "corte_antigelo" : modoAr != AR_AUTO ? "comando_manual" :
+        corteCongelaHisterese ? "corte_antigelo" :
+        modoAr == AR_FORCADA_ON ? "manual_ligado" : modoAr == AR_FORCADA_OFF ? "manual_desligado" :
         lastReleArCond ? "demanda_temperatura" : motivoPedidoAr);
       prefs.begin("grow", false);
       prefs.putBool("r_ar", lastReleArCond);
