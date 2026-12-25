@@ -160,6 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uGuardaRetorno = round($clampNum($srcHvac['uGuardaRetorno'] ?? null, 80.0, 100.0, 99.0), 1);
         if ($uGuardaRetorno < $uGuardaCorte) $uGuardaRetorno = $uGuardaCorte;
         $sanitized['hvac'] = [
+            "sensorAr" => (($srcHvac['sensorAr'] ?? 'interno') === 'externo') ? 'externo' : 'interno',
             "tOffsetExt" => round($clampNum($srcHvac['tOffsetExt'] ?? null, -5.0, 5.0, -0.2), 1),
             "tCongela" => round($clampNum($srcHvac['tCongela'] ?? null, 5.0, 25.0, 15.0), 1),
             "tHistereseAr" => round($clampNum($srcHvac['tHistereseAr'] ?? null, 0.0, 5.0, 1.0), 1),

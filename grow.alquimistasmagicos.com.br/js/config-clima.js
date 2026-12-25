@@ -383,7 +383,15 @@ async function salvarFormClima() {
     btns.forEach(b => { if (b.el) b.el.textContent = "Gravando no Banco e Placa..."; });
     if (await enviarComando({ config: JSON.stringify(configClima) })) {
         sincronizarOffsetExternoUi();
-        btns.forEach(b => { if (b.el) b.el.textContent = "✅ Enviado ao servidor"; });
+        let sensorConfirmado = false;
+        try {
+            const resposta = await fetchComTimeout('api/index.php?get_config=1&nocache=' + Date.now(), {}, 8000);
+            if (resposta.ok) {
+                const salvo = await resposta.json();
+                sensorConfirmado = salvo.config_clima?.hvac?.sensorAr === sensorArVal;
+            }
+        } catch (e) { console.warn('Não foi possível confirmar a configuração.', e); }
+        btns.forEach(b => { if (b.el) b.el.textContent = sensorConfirmado ? "✅ Salvo no servidor" : "⚠️ Gravação não confirmada"; });
         
         // Recarrega do banco e atualiza gráficos/simulador imediatamente
         setTimeout(async () => {
