@@ -164,6 +164,7 @@ async function fetchConfigClima() {
             let d = await r.json();
             if (d && d.config_clima && d.config_clima["1"]) {
                 configClima = d.config_clima;
+                if (typeof atualizarConfirmacaoPlaca === 'function') atualizarConfirmacaoPlaca(d);
                 if (typeof registrarConfigObservada === 'function') registrarConfigObservada(d.config_clima);
                 if (!configClima.hvac) configClima.hvac = {};
                 if (configClima.hvac.tOffsetExt === undefined) configClima.hvac.tOffsetExt = -0.2;
@@ -389,6 +390,7 @@ async function salvarFormClima() {
             if (resposta.ok) {
                 const salvo = await resposta.json();
                 sensorConfirmado = salvo.config_clima?.hvac?.sensorAr === sensorArVal;
+                if (typeof atualizarConfirmacaoPlaca === 'function') atualizarConfirmacaoPlaca(salvo);
             }
         } catch (e) { console.warn('Não foi possível confirmar a configuração.', e); }
         btns.forEach(b => { if (b.el) b.el.textContent = sensorConfirmado ? "✅ Salvo no servidor" : "⚠️ Gravação não confirmada"; });

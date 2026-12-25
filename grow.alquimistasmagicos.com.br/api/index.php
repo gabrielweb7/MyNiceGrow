@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/observabilidade.php';
 date_default_timezone_set('America/Sao_Paulo');
 ob_start("ob_gzhandler"); // Compressão GZIP ativa: reduz o payload do painel em 90%!
 header('Content-Type: application/json');
@@ -139,11 +140,14 @@ if ($method === 'GET' && isset($_GET['get_config'])) {
     header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
     $res = $conn->query("SELECT valor, atualizado_em FROM config_sistema WHERE chave = 'clima'");
     if ($res && $row = $res->fetch_assoc()) {
+        $aplicada = $conn->query("SELECT valor, atualizado_em FROM config_sistema WHERE chave = 'placa_aplicada'");
+        $ack = $aplicada ? $aplicada->fetch_assoc() : null;
         $cfg = json_decode($row['valor'], true);
         echo json_encode([
             "status" => "ok",
             "config_clima" => $cfg,
-            "cfg_ver" => (int)$row['atualizado_em']
+            "cfg_ver" => (int)$row['atualizado_em'],
+            "placa_aplicada" => $ack ? array_merge(json_decode($ack['valor'], true) ?: [], ['registrado_em' => (int)$ack['atualizado_em']]) : null
         ]);
     } else {
         echo json_encode(["status" => "error", "message" => "Configuracao nao encontrada"]);
@@ -297,6 +301,15 @@ if ($method === 'POST') {
     }
     
     $resposta = ["status" => "ok", "inseridos" => $successCount];
+    if (!$envioEmLote && $ultimoStatusRow !== null) {
+        try {
+            $resposta['eventos_ack'] = registrarObservabilidade($conn, $ultimoStatusRow);
+        } catch (Throwable $e) {
+            // A telemetria principal continua disponível. A placa tentará reenviar os eventos.
+            $resposta['eventos_ack'] = 0;
+            error_log('Falha ao registrar observabilidade do Grow.');
+        }
+    }
     // Carrega configuração climática atual do banco de dados MySQL (evita CREATE TABLE em todo POST)
     $resCfg = $conn->query("SELECT valor, atualizado_em FROM config_sistema WHERE chave = 'clima'");
     if ($resCfg === false || $resCfg->num_rows === 0) {
@@ -373,6 +386,18 @@ if ($method === 'POST') {
 // ENTREGAR DADOS PARA O DASHBOARD (Gráficos)
 // =======================================================
 elseif ($method === 'GET') {
+    if (isset($_GET['eventos_reles'])) {
+        header('Cache-Control: no-store');
+        try {
+            garantirTabelaEventos($conn);
+            $resEventos = $conn->query('SELECT instante,rele,ligado,motivo FROM eventos_reles ORDER BY instante DESC, ordem DESC LIMIT 50');
+            echo json_encode(['eventos' => $resEventos->fetch_all(MYSQLI_ASSOC)]);
+        } catch (Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['error' => 'Eventos indisponíveis']);
+        }
+        exit;
+    }
     // Ação administrativa para limpar ruídos e picos de interferência
     if (isset($_GET['limpar_ruido']) && defined('ADMIN_KEY') && hash_equals(ADMIN_KEY, (string)$_GET['limpar_ruido'])) {
         $conn->query("DELETE FROM telemetria WHERE hum_ext > 100 OR (temp_ext < 18.5 AND hum_ext > 90)");

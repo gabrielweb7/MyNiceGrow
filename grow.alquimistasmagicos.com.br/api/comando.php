@@ -197,7 +197,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
         $now = time();
-        $stmt = $conn->prepare("REPLACE INTO config_sistema (chave, valor, atualizado_em) VALUES ('clima', ?, ?)");
+        $stmt = $conn->prepare("INSERT INTO config_sistema (chave, valor, atualizado_em) VALUES ('clima', ?, ?)
+            ON DUPLICATE KEY UPDATE valor=VALUES(valor), atualizado_em=GREATEST(atualizado_em+1, VALUES(atualizado_em))");
         $stmt->bind_param("si", $jsonSanitizado, $now);
         $stmt->execute();
         $stmt->close();

@@ -1,0 +1,20 @@
+#pragma once
+
+// Regras independentes do hardware, também usadas nos testes de regressão.
+inline bool atualizarCorteLuz(bool corteAnterior, bool leituraValida, float temperatura, float limite) {
+  if (!leituraValida) return corteAnterior;
+  if (temperatura >= limite) return true;
+  if (temperatura <= limite - 1.0f) return false;
+  return corteAnterior;
+}
+
+inline bool descansoArConcluido(unsigned long agora, unsigned long desligamento,
+                                unsigned long intervaloConfigurado) {
+  const unsigned long minimo = 180000UL;
+  const unsigned long intervalo = intervaloConfigurado > minimo ? intervaloConfigurado : minimo;
+  return (unsigned long)(agora - desligamento) >= intervalo;
+}
+
+inline bool horarioNoturnoLuz(int hora) {
+  return hora >= 0 && hora < 24 && (hora >= 20 || hora < 8);
+}

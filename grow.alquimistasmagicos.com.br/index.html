@@ -170,6 +170,11 @@
             </div>
         </div>
 
+        <details id="historicoEventosReles" class="glass rounded-xl p-4 border border-slate-700/30">
+            <summary class="cursor-pointer text-sm font-bold text-slate-200">Últimos acionamentos dos relés</summary>
+            <p class="text-xs text-slate-400 mt-2">Mudanças e motivos informados pela placa após a atualização.</p>
+            <ul id="listaEventosReles" class="text-xs text-slate-300 mt-3 space-y-2" aria-live="polite"></ul>
+        </details>
         <!-- STATUS DOS RELÉS -->
         <section class="fade-in glass rounded-xl p-4 md:p-5 border border-slate-700/30">
             <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">⚡ Status dos Relés (Tempo Real)</h2>
@@ -646,6 +651,7 @@
                                             <option value="externo">Externo da sala — DHT11</option>
                                         </select>
                                         <p class="text-[11px] text-slate-400 mt-2">Define a leitura usada para ligar e desligar no automático. Se o sensor escolhido falhar, o automático interrompe a refrigeração.</p>
+                                        <p id="confirmacaoConfigPlaca" class="text-[11px] text-slate-400 mt-2" aria-live="polite">Aguardando confirmação da placa.</p>
                                     </div>
                                     <div class="sensor-offset-card rounded-xl border border-violet-400/20 bg-violet-400/5 p-4 flex items-center justify-between gap-3">
                                         <div>
@@ -927,10 +933,11 @@
     <!-- Módulos da Aplicação (Organizados e Otimizados) -->
     <script src="js/state-api.js?v=1.7.0" defer></script>
     <script src="js/predictor.js?v=1.8.10" defer></script>
-    <script src="js/data-diagnostics.js?v=1.0.2" defer></script>
+<script src="js/eventos-reles.js?v=1.0.0" defer></script>
+<script src="js/data-diagnostics.js?v=1.0.2" defer></script>
     <script src="js/telemetry-summary.js?v=1.0.0" defer></script>
     <script src="js/charts.js?v=1.7.4" defer></script>
-    <script src="js/config-clima.js?v=1.9.4" defer></script>
+    <script src="js/config-clima.js?v=1.9.5" defer></script>
     <script src="js/protocols-alerts.js?v=1.8.1" defer></script>
     <script src="js/app.js?v=1.7.11" defer></script>
 </body>
