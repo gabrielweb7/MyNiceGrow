@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v472 (Eventos, confirmação e proteção da iluminação)
+//  Versão Atual: v473 (Umidificador restrito ao ciclo de brisa)
 // ============================================================
 
-#define FW_VERSION 472
+#define FW_VERSION 473
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -1320,8 +1320,8 @@ void aplicarReles() {
     digitalWrite(PIN_RELE_UMIDIFIC, releUmidific ? LOW : HIGH);
     registrarEventoRele("umidificador", releUmidific,
       !sensorIntOk ? "sensor_interno_indisponivel" : faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" :
-      releExaustExt ? "prioridade_exaustao" :
-      cicloVentilacao.etapa == CICLO_VENTO_UMIDADE && obterPerfil(faseAtual).ventoComUmid ? "nevoa_na_brisa" : "meta_umidade");
+      cicloVentilacao.etapa == CICLO_EXAUSTAO ? "prioridade_exaustao" :
+      cicloVentilacao.etapa == CICLO_PAUSA_INTERNA ? "pausa_brisa" : "nevoa_na_brisa");
     Serial.printf("💧 ACAO: UMIDIFICADOR %s\n", releUmidific ? "LIGADO" : "DESLIGADO");
     alterou = true;
   }
@@ -1886,43 +1886,6 @@ void executarMotor(unsigned long agora) {
     sifaoRehidratando = true; // Recupera umidade antes de enfileirar o Sifão.
   }
 
-  // --- CIRCULACAO INTERNA DINAMICA & VENTO INTERNO COM NEVOA ---
-  // Gira o ar internamente para evitar bolsões de CO2 pesado e, se configurado, injeta névoa viva.
-  // CONTROLE DE UMIDADE ALVO ÚNICA:
-  static bool umidificadorHisterese = false;
-  if (humInt < alvoUmid - 0.5f) {
-    umidificadorHisterese = true;
-  } else if (humInt >= alvoUmid) {
-    umidificadorHisterese = false;
-  }
-
-  bool querLigarUmid = umidificadorHisterese;
-  // Automação "Névoa na Brisa": se ativada no painel, liga o umidificador junto ao vento interno
-  // mesmo que a umidade já tenha atingido o alvo/teto (bloqueado apenas se exaustor estiver aberto).
-  if (pf.ventoComUmid && cicloVentilacao.etapa == CICLO_VENTO_UMIDADE) {
-    querLigarUmid = true;
-  }
-  // Se a guarda de umidade pausou o Sifão de Ar Frio, força reidratação imediata até o limiar de retorno
-  if (aproveitandoArGelado && !guardaUmidadeOk) {
-    querLigarUmid = true;
-  }
-
-  if (querLigarUmid) {
-    releUmidific = true;
-  } else {
-    releUmidific = false;
-  }
-
-  // PRÉ-RESFRIAMENTO EVAPORATIVO (antes do AC):
-  // Utiliza circulação interna vigorosa e névoa fresca para perda latente térmica dentro da estufa,
-  // SEM abrir o exaustor externo (evita esvaziar a umidade e elimina qualquer pulso espúrio de exaustão).
-  if (evapAtivo && !acOperando) {
-    releVentoInt = true;
-    if (humInt < 99.0f) {
-      releUmidific = true;
-    }
-  }
-
   // Arbitragem sequencial final: o ciclo vigente decide os três atuadores em
   // conjunto. Alterar a configuração afeta a duração restante da etapa atual.
   EtapaCicloVentilacao etapaAntes = cicloVentilacao.etapa;
@@ -1930,12 +1893,10 @@ void executarMotor(unsigned long agora) {
   executarCicloVentilacao(agora, faseAtual, pf, false, pedidoSifao, exaustorComVento[(int)faseAtual],
                           ventoSequenciado, umidSequenciada, exaustSequenciado);
   releVentoInt = ventoSequenciado;
-  // A meta continua valendo durante a pausa da brisa. A exaustão tem prioridade.
-  releUmidific = !exaustSequenciado && (querLigarUmid || umidSequenciada);
+  // A névoa acompanha somente a etapa de brisa habilitada no painel.
+  releUmidific = umidificadorNoCiclo(cicloVentilacao.etapa == CICLO_VENTO_UMIDADE,
+                                     umidSequenciada, exaustSequenciado);
   releExaustExt = exaustSequenciado;
-  if (aproveitandoArGelado && !guardaUmidadeOk && cicloVentilacao.etapa != CICLO_EXAUSTAO) {
-    releUmidific = true; // Reidrata com exaustor desligado até liberar o pedido de Sifão.
-  }
   faeLigado = (cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt && !cicloVentilacao.pedidoSifaoPendente);
   sifaoExaustAtivo = (cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt && cicloVentilacao.pedidoSifaoPendente);
   if (etapaAntes != CICLO_EXAUSTAO && cicloVentilacao.etapa == CICLO_EXAUSTAO && releExaustExt) {

@@ -7,7 +7,7 @@ function eventoReleValido($e): bool {
         && in_array($e['ligado'], [0,1], true) && is_string($e['motivo'])
         && in_array($e['motivo'], ['corte_termico','retorno_termico','comando_manual','fase','horario_reserva','horario',
             'sensor_interno_indisponivel','prioridade_exaustao','nevoa_na_brisa','meta_umidade',
-            'ciclo_ventilacao','corte_antigelo','meta_temperatura','sensor_referencia_indisponivel',
+            'ciclo_ventilacao','pausa_brisa','corte_antigelo','meta_temperatura','sensor_referencia_indisponivel',
             'pausa_preventiva','tempo_maximo','demanda_temperatura'], true);
 }
 

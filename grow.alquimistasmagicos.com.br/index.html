@@ -549,7 +549,7 @@
                                                 <input type="number" step="0.1" id="cfgUa" oninput="sincronizarUiSifaoRetorno()" class="w-full bg-slate-900/90 text-cyan-400 text-lg font-extrabold border border-slate-700 rounded-xl p-2.5 pr-8 text-center outline-none focus:border-cyan-500 transition">
                                                 <span class="absolute right-3 top-3 text-xs text-slate-500 font-bold">%</span>
                                             </div>
-                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Mantém névoa até esta meta</span>
+                                            <span class="text-[11px] text-slate-400 mt-1.5 block">Referência de umidade. A névoa segue o ciclo da brisa.</span>
                                         </div>
                                     </div>
                                 </div>
@@ -601,7 +601,7 @@
                                         <div class="bg-slate-900/70 p-3.5 rounded-xl border border-slate-700/70 flex items-center justify-between gap-3 cursor-pointer" onclick="const cb = document.getElementById('cfgVu'); cb.checked = !cb.checked;">
                                             <div>
                                                 <div class="text-xs font-bold text-emerald-300">Névoa na Brisa</div>
-                                                <div class="text-[11px] text-slate-400">Liga umidificador junto</div>
+                                                <div class="text-[11px] text-slate-400">Liga o umidificador somente durante a brisa e desliga na pausa.</div>
                                             </div>
                                             <label class="relative inline-flex items-center cursor-pointer shrink-0" onclick="event.stopPropagation()">
                                                 <input type="checkbox" id="cfgVu" class="sr-only peer">

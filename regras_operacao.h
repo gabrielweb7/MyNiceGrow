@@ -18,3 +18,7 @@ inline bool descansoArConcluido(unsigned long agora, unsigned long desligamento,
 inline bool horarioNoturnoLuz(int hora) {
   return hora >= 0 && hora < 24 && (hora >= 20 || hora < 8);
 }
+
+inline bool umidificadorNoCiclo(bool etapaBrisa, bool nevoaHabilitada, bool exaustao) {
+  return etapaBrisa && nevoaHabilitada && !exaustao;
+}

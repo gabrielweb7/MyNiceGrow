@@ -13,4 +13,8 @@ int main() {
   assert(descansoArConcluido(3600000UL, 0, 3600000UL));
   assert(!descansoArConcluido(179999UL, 0, 0));
   assert(descansoArConcluido(180000UL, 0, 0));
+  assert(umidificadorNoCiclo(true, true, false));
+  assert(!umidificadorNoCiclo(false, true, false));
+  assert(!umidificadorNoCiclo(true, false, false));
+  assert(!umidificadorNoCiclo(true, true, true));
 }

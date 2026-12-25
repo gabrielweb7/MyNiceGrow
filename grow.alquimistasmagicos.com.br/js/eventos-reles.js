@@ -3,7 +3,7 @@
         corte_termico: 'Corte térmico', retorno_termico: 'Retorno após corte térmico', comando_manual: 'Comando manual', fase: 'Fase de operação',
         horario_reserva: 'Horário de reserva', horario: 'Horário automático',
         sensor_interno_indisponivel: 'Sensor interno indisponível', prioridade_exaustao: 'Prioridade da exaustão',
-        nevoa_na_brisa: 'Névoa na brisa', meta_umidade: 'Meta de umidade', ciclo_ventilacao: 'Ciclo de ventilação',
+        nevoa_na_brisa: 'Névoa na brisa', pausa_brisa: 'Pausa da brisa', meta_umidade: 'Meta de umidade', ciclo_ventilacao: 'Ciclo de ventilação',
         corte_antigelo: 'Proteção antigelo', meta_temperatura: 'Meta de temperatura',
         sensor_referencia_indisponivel: 'Sensor de referência indisponível', pausa_preventiva: 'Pausa preventiva',
         tempo_maximo: 'Tempo máximo de operação', demanda_temperatura: 'Demanda de temperatura'
