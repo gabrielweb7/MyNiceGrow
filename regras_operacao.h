@@ -1,4 +1,5 @@
 #pragma once
+#include <stdint.h>
 
 // Regras independentes do hardware, também usadas nos testes de regressão.
 inline bool atualizarCorteLuz(bool corteAnterior, bool leituraValida, float temperatura, float limite) {
@@ -12,7 +13,7 @@ inline bool descansoArConcluido(unsigned long agora, unsigned long desligamento,
                                 unsigned long intervaloConfigurado) {
   const unsigned long minimo = 180000UL;
   const unsigned long intervalo = intervaloConfigurado > minimo ? intervaloConfigurado : minimo;
-  return (unsigned long)(agora - desligamento) >= intervalo;
+  return (uint32_t)((uint32_t)agora - (uint32_t)desligamento) >= intervalo;
 }
 
 inline bool horarioNoturnoLuz(int hora) {
@@ -21,4 +22,12 @@ inline bool horarioNoturnoLuz(int hora) {
 
 inline bool umidificadorNoCiclo(bool etapaBrisa, bool nevoaHabilitada, bool exaustao) {
   return etapaBrisa && nevoaHabilitada && !exaustao;
+}
+
+inline unsigned long duracaoLigadoAr(unsigned long agora, unsigned long partida, bool ligado) {
+  return ligado ? (uint32_t)((uint32_t)agora - (uint32_t)partida) : 0UL;
+}
+
+inline bool corteImediatoAr(bool sensorInternoOk, bool desligamentoManual, bool antigelo) {
+  return !sensorInternoOk || desligamentoManual || antigelo;
 }

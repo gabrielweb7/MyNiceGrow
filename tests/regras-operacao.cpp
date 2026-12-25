@@ -17,4 +17,11 @@ int main() {
   assert(!umidificadorNoCiclo(false, true, false));
   assert(!umidificadorNoCiclo(true, false, false));
   assert(!umidificadorNoCiclo(true, true, true));
+  assert(duracaoLigadoAr(600000UL, 300000UL, true) == 300000UL);
+  assert(duracaoLigadoAr(600000UL, 300000UL, false) == 0UL);
+  assert(duracaoLigadoAr(100UL, 0UL, true) == 100UL);
+  assert(duracaoLigadoAr(100UL, 0xfffffff0UL, true) == 116UL);
+  assert(corteImediatoAr(false, false, false));
+  assert(corteImediatoAr(true, false, true));
+  assert(!corteImediatoAr(true, false, false));
 }

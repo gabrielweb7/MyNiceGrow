@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v473 (Umidificador restrito ao ciclo de brisa)
+//  Versão Atual: v474 (Correção de tempo e corte do AC)
 // ============================================================
 
-#define FW_VERSION 473
+#define FW_VERSION 474
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -1364,7 +1364,7 @@ void aplicarReles() {
     } else {
       // Quer DESLIGAR compressor: respeita tempo mínimo ligado de 60 segundos
       // EXCEÇÃO DE EMERGÊNCIA: Se forçado OFF pelo usuário ou ativada a trava de segurança Anti-Congelamento, desliga no milissegundo!
-      bool corteEmergenciaAr = (modoAr == AR_FORCADA_OFF || (sensorIntOk && corteCongelaHisterese));
+      bool corteEmergenciaAr = corteImediatoAr(sensorIntOk, modoAr == AR_FORCADA_OFF, corteCongelaHisterese);
       if (compressorUltimaPartida == 0 || agora - compressorUltimaPartida >= AC_MIN_RUN_MS || corteEmergenciaAr) {
         podeComutarAr = true;
       }
@@ -1453,7 +1453,6 @@ void executarMotor(unsigned long agora) {
   static bool acAtivoSalvoNvs = false;
   static bool acMetaSalvoNvs = false;
   static bool sifPosSalvoNvs = false;
-  static unsigned long acElapsedPreBootMs = 0;
   static unsigned long tempoMetaPreBootMs = 0;
   static bool evapAtivo = false;
   static unsigned long evapInicioTs = 0;
@@ -1501,7 +1500,6 @@ void executarMotor(unsigned long agora) {
           ((uint32_t)rtcAgoraSec - acIniTsSalvo) <= janelaMaxCicloSec &&
           tempInt > (tempMinCongelamento + 0.3f) && modoAr != AR_FORCADA_OFF) {
         modoRefrigeracaoAtivo = true;
-        acElapsedPreBootMs = ((unsigned long)((uint32_t)rtcAgoraSec - acIniTsSalvo)) * 1000UL;
         if (tempoExtraRefrigeracaoMs > 0 && acMetaTsSalvo > 1700000000 &&
             (uint32_t)rtcAgoraSec >= acMetaTsSalvo &&
             ((uint32_t)rtcAgoraSec - acMetaTsSalvo) <= ((tempoExtraRefrigeracaoMs / 1000UL) + 300UL)) {
@@ -1528,16 +1526,14 @@ void executarMotor(unsigned long agora) {
     compressorUltimoDesligamento = agora - elapsedMs;
     acOffTsPendenteBoot = 0;
   }
-  if (acOnTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOnTsPendenteBoot) {
+  if (lastReleArCond && acOnTsPendenteBoot > 1700000000 && rtcValido && (uint32_t)rtcAgoraSec >= acOnTsPendenteBoot) {
     uint32_t elapsedSec = (uint32_t)rtcAgoraSec - acOnTsPendenteBoot;
-    unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
-    unsigned long elapsedMs = min(elapsedSec, (uint32_t)(descansoMinimoAtual / 1000UL)) * 1000UL;
+    unsigned long elapsedMs = min(elapsedSec, (uint32_t)(max(maxRunContinuoArMs, AC_MIN_RUN_MS) / 1000UL)) * 1000UL;
     compressorUltimaPartida = agora - elapsedMs;
     acOnTsPendenteBoot = 0;
   }
 
   auto limparPersistenciaAc = [&]() {
-    acElapsedPreBootMs = 0;
     tempoMetaPreBootMs = 0;
     if (acAtivoSalvoNvs || acMetaSalvoNvs || sifPosSalvoNvs) {
       prefs.begin("grow", false);
@@ -1672,7 +1668,7 @@ void executarMotor(unsigned long agora) {
   // Quando atinge a temperatura alvo máxima (pf.tempMax), aciona o Ar Condicionado (exceto se o Pré-AC Evaporativo estiver testando).
   // Quando atinge a meta de desligamento (metaDesligaAr), mantém ligado pelo tempo extra configurado
   // para estabilizar e fixar a climatização do ambiente antes de desligar.
-  unsigned long runArAtualMs = acElapsedPreBootMs + ((lastReleArCond && compressorUltimaPartida > 0) ? (agora - compressorUltimaPartida) : 0UL);
+  unsigned long runArAtualMs = duracaoLigadoAr(agora, compressorUltimaPartida, lastReleArCond);
   if (lastReleArCond) {
     if (!acCicloMonitorado) {
       acCicloMonitorado = true;
@@ -1717,7 +1713,7 @@ void executarMotor(unsigned long agora) {
     tempoMetaPreBootMs = 0;
     evapAtivo = false;
     evapPreAcAtivo = false;
-  } else if (modoRefrigeracaoAtivo && (lastReleArCond || acElapsedPreBootMs > 0) && runArAtualMs >= maxRunContinuoArMs) {
+  } else if (modoRefrigeracaoAtivo && lastReleArCond && runArAtualMs >= maxRunContinuoArMs) {
     motivoPedidoAr = "tempo_maximo";
     // Limite contínuo checado em TODA a faixa térmica ativa (mesmo abaixo de pf.tempMax durante a descida)
     Serial.printf("⏳ SEGURANÇA: Ar Condicionado atingiu limite contínuo de %lu min sem bater a meta. Pausa preventiva de 10 min...\n", maxRunContinuoArMs / 60000UL);
@@ -1756,9 +1752,6 @@ void executarMotor(unsigned long agora) {
       tempoAlvoAtingido = 0; // Ainda acima da metaDesligaAr no quarto: segue resfriando antes de contar pós-meta
       tempoMetaPreBootMs = 0;
     }
-  }
-  if (!modoRefrigeracaoAtivo) {
-    acElapsedPreBootMs = 0;
   }
 
   // Ar Condicionado (Refrigeração da Sala):
