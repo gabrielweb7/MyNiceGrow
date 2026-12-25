@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v470 (Sensor de referência selecionável para o AC)
+//  Versão Atual: v471 (Correções de umidade e controle do AC)
 // ============================================================
 
-#define FW_VERSION 470
+#define FW_VERSION 471
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -563,11 +563,8 @@ void enviarNuvem(unsigned long agora) {
   json += "\"uI\":" + String(humInt, 1) + ",";
   json += "\"tE\":" + String(tEEnvio, 1) + ",";
   json += "\"uE\":" + String(hEEnvio, 1) + ",";
-  // Se estiver em horário diurno confirmado no modo AUTO, o envio para a nuvem NUNCA pode reportar luz ligada
-  bool luzDiurnaBloqueada = (modoLuz == LUZ_AUTO && horaValida && (horaAtual >= LUZ_HORA_DESLIGA && horaAtual < LUZ_HORA_LIGA));
-  bool reportaLuzLigada = lastReleLuz && !luzDiurnaBloqueada;
-
-  json += "\"rLuz\":" + String(reportaLuzLigada ? 1 : 0) + ",";
+  // A telemetria informa o estado efetivamente aplicado ao relé.
+  json += "\"rLuz\":" + String(lastReleLuz ? 1 : 0) + ",";
   json += "\"modoLuz\":" + String((int)modoLuz) + ",";
   json += "\"rUmid\":" + String(lastReleUmidific ? 1 : 0) + ",";
   json += "\"rVento\":" + String(lastReleVento ? 1 : 0) + ",";
@@ -1623,7 +1620,7 @@ void executarMotor(unsigned long agora) {
   }
   bool sensorArOk = arUsaSensorInterno ? sensorIntOk : sensorExtOk;
   float tempRefAr = arUsaSensorInterno ? tempInt : temperaturaExternaCorrigida();
-  if (!sensorArOk && modoAr == AR_AUTO) {
+  if (!sensorArOk || modoAr != AR_AUTO) {
     modoRefrigeracaoAtivo = false;
     tempoAlvoAtingido = 0;
     tempoMetaPreBootMs = 0;
@@ -1811,9 +1808,9 @@ void executarMotor(unsigned long agora) {
   // Gira o ar internamente para evitar bolsões de CO2 pesado e, se configurado, injeta névoa viva.
   // CONTROLE DE UMIDADE ALVO ÚNICA:
   static bool umidificadorHisterese = false;
-  if (humInt < alvoUmid) {
+  if (humInt < alvoUmid - 0.5f) {
     umidificadorHisterese = true;
-  } else if (humInt >= (alvoUmid + 0.5) || humInt >= 99.5) {
+  } else if (humInt >= alvoUmid) {
     umidificadorHisterese = false;
   }
 
@@ -1851,7 +1848,8 @@ void executarMotor(unsigned long agora) {
   executarCicloVentilacao(agora, faseAtual, pf, false, pedidoSifao, exaustorComVento[(int)faseAtual],
                           ventoSequenciado, umidSequenciada, exaustSequenciado);
   releVentoInt = ventoSequenciado;
-  releUmidific = umidSequenciada;
+  // A meta continua valendo durante a pausa da brisa. A exaustão tem prioridade.
+  releUmidific = !exaustSequenciado && (querLigarUmid || umidSequenciada);
   releExaustExt = exaustSequenciado;
   if (aproveitandoArGelado && !guardaUmidadeOk && cicloVentilacao.etapa != CICLO_EXAUSTAO) {
     releUmidific = true; // Reidrata com exaustor desligado até liberar o pedido de Sifão.
@@ -2581,19 +2579,8 @@ void loop() {
       if (modoLuz == LUZ_FORCADA_ON) releLuz = true;
       if (modoLuz == LUZ_FORCADA_OFF) releLuz = false;
 
-      if (modoAr == AR_FORCADA_ON) {
-        releArCond = true;
-      } else if (modoAr == AR_FORCADA_OFF || faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM) {
-        releArCond = false;
-      } else if (arUsaSensorInterno ? sensorIntOk : sensorExtOk) {
-        PerfilClimatico pfAr = obterPerfil(faseAtual);
-        float metaDesligaExt = max(tempMinCongelamento + 0.2f, pfAr.tempMax - tempHistereseAr);
-        float tempControleAr = arUsaSensorInterno ? tempInt : temperaturaExternaCorrigida();
-        if (tempControleAr >= pfAr.tempMax) releArCond = true;
-        else if (tempControleAr <= metaDesligaExt) releArCond = false;
-      } else {
-        releArCond = false;
-      }
+      // Sem SHT30 válido não há leitura confiável para a proteção térmica interna.
+      releArCond = false;
     }
 
     aplicarReles();
