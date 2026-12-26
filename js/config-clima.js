@@ -360,6 +360,7 @@ async function salvarFormClima() {
         tEmergDescansoAr: tEmergDescansoArVal,
         tCorteLuz: tCorteLuzVal
     };
+    window._cfgHashRef = null;
 
     const btns = [
         { el: document.getElementById('btnSalvarClima'), def: 'Salvar configurações' },

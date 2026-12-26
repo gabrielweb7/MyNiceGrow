@@ -5,6 +5,121 @@ let zoomAtivo3h = true;
 let zoomAtivoFuturo = false;
 let zoomManualUsuario = false;
 
+let zoomRecentUntil = 0;
+window.isChartInteracting = () => chartPanning || (performance.now() < zoomRecentUntil);
+const TZ_OFFSET_MS = new Date().getTimezoneOffset() * 60000;
+const RELE_LANE_Y = [3, 2, 1, 0, 4]; // Luz, Umid, Vento, Exaust, Ar
+const RELE_COLORS_SOLID = ['rgba(234, 179, 8, 0.90)', 'rgba(56, 189, 248, 0.90)', 'rgba(52, 211, 153, 0.90)', 'rgba(167, 139, 250, 0.90)', 'rgba(34, 211, 238, 0.90)'];
+const RELE_COLORS_GHOST = ['rgba(234, 179, 8, 0.28)', 'rgba(56, 189, 248, 0.28)', 'rgba(52, 211, 153, 0.28)', 'rgba(167, 139, 250, 0.28)', 'rgba(34, 211, 238, 0.28)'];
+
+function compilarBlocosReles(seriesList, passoMs) {
+    const half = Math.max(15000, passoMs * 0.5);
+    const gapLimit = passoMs * 1.35;
+    return seriesList.map(pts => {
+        const blocos = [];
+        let cur = null;
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const on = !!(p && p.y !== null && p.y !== undefined);
+            if (!on) {
+                if (cur) { blocos.push(cur); cur = null; }
+                continue;
+            }
+            const g = !!p.ghost;
+            if (cur && cur.ghost === g && (p.x - cur.lastX) <= gapLimit) {
+                cur.lastX = p.x;
+                cur.x1 = p.x + half;
+            } else {
+                if (cur) blocos.push(cur);
+                cur = { x0: p.x - half, x1: p.x + half, lastX: p.x, ghost: g };
+            }
+        }
+        if (cur) blocos.push(cur);
+        return blocos;
+    });
+}
+
+function prepararSeriesRelesLine(seriesList) {
+    return seriesList.map((pts, di) => {
+        const rowY = RELE_LANE_Y[di];
+        return pts.map(p => ({
+            x: p.x,
+            y: (p && p.y !== null && p.y !== undefined) ? rowY : null,
+            ghost: !!p.ghost,
+            motivo: p.motivo || null
+        }));
+    });
+}
+
+function atualizarTensaoGraficos(limit) {
+    const denso = limit > 1440;
+    if (chartUmid) {
+        const ds = chartUmid.data.datasets;
+        ds[0].tension = denso ? 0 : 0.28;
+        ds[1].tension = denso ? 0 : 0.28;
+        ds[2].tension = denso ? 0 : 0.35;
+        ds[3].tension = denso ? 0 : 0.38;
+    }
+    if (chartTemp) {
+        const ds = chartTemp.data.datasets;
+        ds[0].tension = denso ? 0 : 0.28;
+        ds[1].tension = denso ? 0 : 0.35;
+        ds[2].tension = denso ? 0 : 0.4;
+        ds[3].tension = denso ? 0 : 0.42;
+    }
+}
+
+const mergedRelesPlugin = {
+    id: 'mergedReles',
+    beforeDatasetsDraw: chart => {
+        const blocosPorRele = chart.$blocos;
+        if (!blocosPorRele) return;
+        const xAxis = chart.scales.x;
+        const yAxis = chart.scales.y;
+        if (!xAxis || !yAxis) return;
+        const ctx = chart.ctx;
+        const xLeft = xAxis.left;
+        const xRight = xAxis.right;
+        const xMin = xAxis.min;
+        const xMax = xAxis.max;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(xLeft, yAxis.top, xRight - xLeft, yAxis.bottom - yAxis.top);
+        ctx.clip();
+
+        for (let di = 0; di < blocosPorRele.length; di++) {
+            if (!chart.isDatasetVisible(di)) continue;
+            const blocos = blocosPorRele[di];
+            if (!blocos || !blocos.length) continue;
+            const rowY = RELE_LANE_Y[di];
+            const yTop = yAxis.getPixelForValue(rowY + 0.35);
+            const yBot = yAxis.getPixelForValue(rowY - 0.35);
+            const h = Math.max(2, yBot - yTop);
+            const corSolid = RELE_COLORS_SOLID[di];
+            const corGhost = RELE_COLORS_GHOST[di];
+
+            ctx.fillStyle = corSolid;
+            for (let b = 0; b < blocos.length; b++) {
+                const bl = blocos[b];
+                if (bl.ghost || bl.x1 < xMin || bl.x0 > xMax) continue;
+                const px0 = xAxis.getPixelForValue(bl.x0);
+                const px1 = xAxis.getPixelForValue(bl.x1);
+                ctx.fillRect(px0, yTop, Math.max(1.5, px1 - px0), h);
+            }
+            ctx.fillStyle = corGhost;
+            for (let b = 0; b < blocos.length; b++) {
+                const bl = blocos[b];
+                if (!bl.ghost || bl.x1 < xMin || bl.x0 > xMax) continue;
+                const px0 = xAxis.getPixelForValue(bl.x0);
+                const px1 = xAxis.getPixelForValue(bl.x1);
+                ctx.fillRect(px0, yTop, Math.max(1.5, px1 - px0), h);
+            }
+        }
+        ctx.restore();
+    }
+};
+
 function aplicarZoom3Horas() {
     if (!chartUmid || !chartTemp || !chartReles) return;
     let tsAgora = window.tsUltimoDadoReal;
@@ -26,12 +141,11 @@ function aplicarZoom3Horas() {
     const maxTs = tsAgora + janelaMs;
 
     [chartUmid, chartTemp, chartReles].forEach(c => {
-        if (c) {
-            c.options.scales.x.min = minTs;
-            c.options.scales.x.max = maxTs;
-            if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
-            c.update('none');
-        }
+        if (!c) return;
+        c.options.scales.x.min = minTs;
+        c.options.scales.x.max = maxTs;
+        if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
+        else c.update('none');
     });
     zoomAtivo3h = true;
     zoomAtivoFuturo = false;
@@ -45,12 +159,11 @@ function aplicarZoomRestoDoDia() {
     const maxTs = tsAgora + (10 * 3600 * 1000);
 
     [chartUmid, chartTemp, chartReles].forEach(c => {
-        if (c) {
-            c.options.scales.x.min = minTs;
-            c.options.scales.x.max = maxTs;
-            if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
-            c.update('none');
-        }
+        if (!c) return;
+        c.options.scales.x.min = minTs;
+        c.options.scales.x.max = maxTs;
+        if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
+        else c.update('none');
     });
     zoomAtivo3h = false;
     zoomAtivoFuturo = true;
@@ -60,12 +173,11 @@ function aplicarZoomRestoDoDia() {
 
 function resetarZoom() {
     [chartUmid, chartTemp, chartReles].forEach(c => {
-        if (c) {
-            delete c.options.scales.x.min;
-            delete c.options.scales.x.max;
-            if (typeof c.resetZoom === 'function') c.resetZoom('none');
-            c.update('none');
-        }
+        if (!c) return;
+        delete c.options.scales.x.min;
+        delete c.options.scales.x.max;
+        if (typeof c.resetZoom === 'function') c.resetZoom('none');
+        else c.update('none');
     });
     zoomAtivo3h = false;
     zoomAtivoFuturo = false;
@@ -172,31 +284,31 @@ function toggleDatasetReles(index, elId) {
 }
 
 let isSyncingZoom = false;
-let syncZoomTimer = null;
+let syncZoomRaf = null;
 let pendingZoomSource = null;
-let lastSyncZoomAt = 0;
 let chartPanning = false;
 
 function syncZoom(sourceChart) {
     if (isSyncingZoom) return;
+    zoomRecentUntil = performance.now() + 260;
     pendingZoomSource = sourceChart;
     zoomManualUsuario = true;
     zoomAtivo3h = false;
     zoomAtivoFuturo = false;
     atualizarTextoBtnZoom();
-    if (syncZoomTimer) return;
-    const waitMs = Math.max(0, 40 - (performance.now() - lastSyncZoomAt));
-    syncZoomTimer = setTimeout(() => {
-        syncZoomTimer = null;
+    if (syncZoomRaf) return;
+    syncZoomRaf = requestAnimationFrame(() => {
+        syncZoomRaf = null;
         const source = pendingZoomSource;
         pendingZoomSource = null;
         if (!source || !source.scales.x) return;
         const min = source.scales.x.min;
         const max = source.scales.x.max;
-        lastSyncZoomAt = performance.now();
         isSyncingZoom = true;
         try {
-            [chartUmid, chartTemp, chartReles].forEach(c => {
+            const lista = [chartUmid, chartTemp, chartReles];
+            for (let i = 0; i < lista.length; i++) {
+                const c = lista[i];
                 if (c && c !== source) {
                     if (typeof c.zoomScale === 'function') c.zoomScale('x', { min, max }, 'none');
                     else {
@@ -205,12 +317,11 @@ function syncZoom(sourceChart) {
                         c.update('none');
                     }
                 }
-            });
+            }
         } finally {
             isSyncingZoom = false;
         }
-        if (pendingZoomSource) syncZoom(pendingZoomSource);
-    }, waitMs);
+    });
 }
 
 const crosshairPlugin = {
@@ -296,6 +407,7 @@ function encontrarIndicePorTimestamp(datasetData, targetX) {
 
 let hoverRaf = null;
 let lastHoverIdx = -1;
+let lastHoverX = null;
 
 function atualizarInspetorGrafico(dataIndex) {
     const bar = document.getElementById('chartInspectorBar');
@@ -363,7 +475,7 @@ function atualizarInspetorGrafico(dataIndex) {
             { nome: 'AC', pt: dsReles[4]?.data?.[dataIndex], onCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40' }
         ];
         elReles.innerHTML = relesMeta.map(r => {
-            const on = !!(r.pt && r.pt.y !== null && Array.isArray(r.pt.y));
+            const on = !!(r.pt && r.pt.y !== null && r.pt.y !== undefined);
             const g = !!(r.pt && r.pt.ghost);
             const cls = on ? r.onCls : 'bg-slate-800/70 text-slate-500 border-slate-700/50';
             const txt = on ? (g ? 'Prev' : 'ON') : 'OFF';
@@ -377,6 +489,7 @@ function fecharInspetorGrafico() {
     const bar = document.getElementById('chartInspectorBar');
     if (bar) bar.classList.add('hidden');
     lastHoverIdx = -1;
+    lastHoverX = null;
     [chartUmid, chartTemp, chartReles].forEach(c => {
         if (c) {
             c.setActiveElements([]);
@@ -394,7 +507,8 @@ function baseOptions(yScale) {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
-        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+        parsing: false,
+        devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         normalized: true,
         interaction: { mode: 'index', intersect: false },
         onHover: (e, elements, chart) => {
@@ -404,43 +518,50 @@ function baseOptions(yScale) {
                 const srcPt = chart.data.datasets[el0.datasetIndex]?.data?.[el0.index];
                 const targetX = srcPt ? srcPt.x : null;
                 const dataIndex = el0.index;
-                if (dataIndex === lastHoverIdx) return;
-
-                const now = Date.now();
-                if (now - (window.lastHoverTime || 0) < 40) return;
-                window.lastHoverTime = now;
+                if (targetX === lastHoverX && dataIndex === lastHoverIdx) return;
 
                 lastHoverIdx = dataIndex;
+                lastHoverX = targetX;
                 if (hoverRaf) cancelAnimationFrame(hoverRaf);
                 hoverRaf = requestAnimationFrame(() => {
+                    hoverRaf = null;
                     if (touchMode) atualizarInspetorGrafico(dataIndex);
-                    [chartUmid, chartTemp, chartReles].forEach(c => {
-                        if (c && c !== chart) {
-                            const activeElements = c.data.datasets.flatMap((dataset, i) => {
-                                const idx = encontrarIndicePorTimestamp(dataset.data, targetX);
-                                const point = idx >= 0 ? dataset.data[idx] : null;
-                                const element = idx >= 0 ? c.getDatasetMeta(i).data[idx] : null;
-                                return point && point.y != null && element
-                                    ? [{ datasetIndex: i, index: idx }] : [];
-                            });
-                            c.setActiveElements(activeElements);
-                            if (!touchMode && c.tooltip) c.tooltip.setActiveElements(activeElements, e);
-                            c.render();
+                    const lista = [chartUmid, chartTemp, chartReles];
+                    for (let li = 0; li < lista.length; li++) {
+                        const c = lista[li];
+                        if (!c || c === chart) continue;
+                        const activeElements = [];
+                        const dsets = c.data.datasets;
+                        for (let i = 0; i < dsets.length; i++) {
+                            const data = dsets[i].data;
+                            if (!data || !data.length) continue;
+                            const idx = encontrarIndicePorTimestamp(data, targetX);
+                            const point = idx >= 0 ? data[idx] : null;
+                            if (point && point.y != null && c.getDatasetMeta(i).data[idx]) {
+                                activeElements.push({ datasetIndex: i, index: idx });
+                            }
                         }
-                    });
+                        c.setActiveElements(activeElements);
+                        if (!touchMode && c.tooltip) c.tooltip.setActiveElements(activeElements, e);
+                        c.render();
+                    }
                 });
             } else if (!touchMode) {
-                if (lastHoverIdx === -1) return;
+                if (lastHoverIdx === -1 && lastHoverX === null) return;
                 lastHoverIdx = -1;
+                lastHoverX = null;
                 if (hoverRaf) cancelAnimationFrame(hoverRaf);
                 hoverRaf = requestAnimationFrame(() => {
-                    [chartUmid, chartTemp, chartReles].forEach(c => {
+                    hoverRaf = null;
+                    const lista = [chartUmid, chartTemp, chartReles];
+                    for (let li = 0; li < lista.length; li++) {
+                        const c = lista[li];
                         if (c && c !== chart) {
                             c.setActiveElements([]);
                             if (c.tooltip) c.tooltip.setActiveElements([], e);
                             c.render();
                         }
-                    });
+                    }
                 });
             }
         },
@@ -496,9 +617,8 @@ function baseOptions(yScale) {
                     else if (rangeMs > 2 * 3600 * 1000) stepMs = 15 * 60000;
                     else if (rangeMs > 3600 * 1000) stepMs = 10 * 60000;
 
-                    const tzOffsetMs = new Date().getTimezoneOffset() * 60000;
-                    const minAdjusted = min - tzOffsetMs;
-                    const firstTick = Math.ceil(minAdjusted / stepMs) * stepMs + tzOffsetMs;
+                    const minAdjusted = min - TZ_OFFSET_MS;
+                    const firstTick = Math.ceil(minAdjusted / stepMs) * stepMs + TZ_OFFSET_MS;
                     const newTicks = [];
                     for (let t = firstTick; t <= max; t += stepMs) newTicks.push({ value: t });
                     scale.ticks = newTicks;
@@ -506,7 +626,7 @@ function baseOptions(yScale) {
                 grid: { color: 'rgba(148, 163, 184, 0.06)' },
                 ticks: {
                     color: (ctx) => {
-                        if (ctx.tick && ctx.tick.value && new Date(ctx.tick.value).getMinutes() === 0) return '#cbd5e1';
+                        if (ctx.tick && ctx.tick.value && ((ctx.tick.value - TZ_OFFSET_MS) % 3600000 === 0)) return '#cbd5e1';
                         return '#64748b';
                     },
                     maxTicksLimit: (window.innerWidth < 480) ? 6 : 12,
@@ -593,23 +713,23 @@ function initCharts() {
     }
 
     chartReles = new Chart(document.getElementById('canvasReles').getContext('2d'), {
-        type: 'bar',
+        type: 'line',
         data: {
             datasets: [
-                { label: 'Luz', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(234, 179, 8, 0.25)' : 'rgba(234, 179, 8, 0.88)', borderColor: '#eab308', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-                { label: 'Umidif.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(56, 189, 248, 0.25)' : 'rgba(56, 189, 248, 0.88)', borderColor: '#38bdf8', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-                { label: 'Vento Int.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(52, 211, 153, 0.25)' : 'rgba(52, 211, 153, 0.88)', borderColor: '#34d399', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-                { label: 'Exaustor', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(167, 139, 250, 0.25)' : 'rgba(167, 139, 250, 0.88)', borderColor: '#a78bfa', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-                { label: 'Ar Cond.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(34, 211, 238, 0.25)' : 'rgba(34, 211, 238, 0.88)', borderColor: '#22d3ee', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false }
+                { label: 'Luz', data: [], showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, backgroundColor: '#eab308', borderColor: '#eab308' },
+                { label: 'Umidif.', data: [], showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, backgroundColor: '#38bdf8', borderColor: '#38bdf8' },
+                { label: 'Vento Int.', data: [], showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, backgroundColor: '#34d399', borderColor: '#34d399' },
+                { label: 'Exaustor', data: [], showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, backgroundColor: '#a78bfa', borderColor: '#a78bfa' },
+                { label: 'Ar Cond.', data: [], showLine: false, pointRadius: 0, pointHoverRadius: 0, borderWidth: 0, backgroundColor: '#22d3ee', borderColor: '#22d3ee' }
             ]
         },
         options: relesOpts,
-        plugins: [crosshairPlugin, agoraLinePlugin]
+        plugins: [mergedRelesPlugin, crosshairPlugin, agoraLinePlugin]
     });
 
     chartReles.options.plugins.tooltip.callbacks = {
         label: ctx => {
-            const isLigado = ctx.raw && ctx.raw.y !== null && Array.isArray(ctx.raw.y);
+            const isLigado = ctx.raw && ctx.raw.y !== null && ctx.raw.y !== undefined;
             const isGhost = ctx.raw && ctx.raw.ghost;
             if (isGhost) {
                 const extra = (isLigado && ctx.raw.motivo) ? ` (${ctx.raw.motivo})` : '';

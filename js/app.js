@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.2.4';
+const APP_VERSION = '2.2.5';
 const _splashStartTs = Date.now();
 let _splashFechado = false;
 
@@ -73,7 +73,8 @@ async function carregarDados(limit, forcarCompleto = false) {
     try {
         const agoraReq = Date.now();
         const temHistorico = Array.isArray(window.dadosTelemetriaAtuais) && window.dadosTelemetriaAtuais.length > 5;
-        const precisaCompleto = forcarCompleto || !temHistorico || (agoraReq - (window.ultimoFetchCompletoTs || 0) >= 45000);
+        const intervaloFullMs = limit > 1440 ? 300000 : 45000;
+        const precisaCompleto = forcarCompleto || !temHistorico || (agoraReq - (window.ultimoFetchCompletoTs || 0) >= intervaloFullMs);
         const limitFetch = precisaCompleto ? limit : 1;
 
         const isPendenteFw = (Date.now() - luzPendenteTempo < 25000) || (Date.now() - umidPendenteTempo < 25000) || (Date.now() - ventoPendenteTempo < 25000) || (Date.now() - exaustPendenteTempo < 25000) || (Date.now() - arPendenteTempo < 25000) || (Date.now() - fasePendenteTempo < 25000);
@@ -286,7 +287,11 @@ async function carregarDados(limit, forcarCompleto = false) {
         window.dadosTelemetriaAtuais = data;
         atualizarTimersProtocolo();
 
-        const cfgHash = configClima ? JSON.stringify(configClima) : '';
+        if (window._cfgHashRef !== configClima) {
+            window._cfgHashRef = configClima;
+            window._cfgHashStr = configClima ? JSON.stringify(configClima) : '';
+        }
+        const cfgHash = window._cfgHashStr || '';
         const chaveDados = `${ultimo.id}_${ultimo.timestamp}_${ultimo.fase}_${ultimo.rele_luz}_${ultimo.rele_umid}_${ultimo.rele_vento}_${ultimo.rele_exaust}_${ultimo.rele_ar}_${data.length}_${limit}_${arState}_${luzState}_${umidState}_${ventoState}_${exaustState}_${cfgHash}`;
         if (window.ultimoCacheGrafico === chaveDados) return;
 
@@ -358,6 +363,7 @@ async function carregarDados(limit, forcarCompleto = false) {
         });
 
         if (chartUmid && chartTemp && chartReles) {
+            atualizarTensaoGraficos(limit);
             chartTemp.data.datasets[0].data = dTempInt;
             chartTemp.data.datasets[1].data = dTempExt;
             chartTemp.data.datasets[2].data = dTempProj;
@@ -366,11 +372,14 @@ async function carregarDados(limit, forcarCompleto = false) {
             chartUmid.data.datasets[1].data = dHumExt;
             chartUmid.data.datasets[2].data = dHumIntProj;
             chartUmid.data.datasets[3].data = dHumExtProj;
-            chartReles.data.datasets[0].data = dLuz;
-            chartReles.data.datasets[1].data = dUmid;
-            chartReles.data.datasets[2].data = dVento;
-            chartReles.data.datasets[3].data = dExaust;
-            chartReles.data.datasets[4].data = dAr;
+            const rawReles = [dLuz, dUmid, dVento, dExaust, dAr];
+            chartReles.$blocos = compilarBlocosReles(rawReles, passoMs);
+            const lineReles = prepararSeriesRelesLine(rawReles);
+            chartReles.data.datasets[0].data = lineReles[0];
+            chartReles.data.datasets[1].data = lineReles[1];
+            chartReles.data.datasets[2].data = lineReles[2];
+            chartReles.data.datasets[3].data = lineReles[3];
+            chartReles.data.datasets[4].data = lineReles[4];
 
             const tsPrimeiro = data[0].unix_ts ? (data[0].unix_ts * 1000) : new Date(data[0].timestamp.replace(' ', 'T')).getTime();
             [chartTemp, chartUmid, chartReles].forEach(c => {
@@ -426,31 +435,36 @@ function initBgNetwork() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let w = 0, h = 0, dpr = 1, nodes = [], rafId = null;
+    let w = 0, h = 0, dpr = 1, nodes = [], rafId = null, lastFrameTs = 0;
     const mouse = { x: -9999, y: -9999, ativo: false };
 
     const redimensionar = () => {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         w = window.innerWidth;
         h = window.innerHeight;
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const qtd = w < 640 ? 24 : (w < 1100 ? 38 : 52);
+        const qtd = w < 640 ? 20 : (w < 1100 ? 30 : 40);
         if (nodes.length !== qtd) {
             nodes = Array.from({ length: qtd }, (_, i) => ({
                 x: Math.random() * w,
                 y: Math.random() * h,
-                vx: (Math.random() - 0.5) * 0.32,
-                vy: (Math.random() - 0.5) * 0.32,
+                vx: (Math.random() - 0.5) * 0.45,
+                vy: (Math.random() - 0.5) * 0.45,
                 r: 1.2 + Math.random() * 1.4,
                 ciano: i % 3 === 0
             }));
         }
     };
 
-    const desenhar = () => {
+    const desenhar = (ts) => {
         if (document.hidden) { rafId = null; return; }
+        if ((window.isChartInteracting && window.isChartInteracting()) || (ts - lastFrameTs < 32)) {
+            rafId = requestAnimationFrame(desenhar);
+            return;
+        }
+        lastFrameTs = ts;
         ctx.clearRect(0, 0, w, h);
         const maxDist = w < 640 ? 115 : 140;
         const maxDistSq = maxDist * maxDist;
