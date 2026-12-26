@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const _splashStartTs = Date.now();
 let _splashFechado = false;
 
@@ -420,7 +420,122 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
+function initBgNetwork() {
+    const canvas = document.getElementById('bgNetworkCanvas');
+    if (!canvas) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let w = 0, h = 0, dpr = 1, nodes = [], rafId = null;
+    const mouse = { x: -9999, y: -9999, ativo: false };
+
+    const redimensionar = () => {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const qtd = w < 640 ? 24 : (w < 1100 ? 38 : 52);
+        if (nodes.length !== qtd) {
+            nodes = Array.from({ length: qtd }, (_, i) => ({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                vx: (Math.random() - 0.5) * 0.32,
+                vy: (Math.random() - 0.5) * 0.32,
+                r: 1.2 + Math.random() * 1.4,
+                ciano: i % 3 === 0
+            }));
+        }
+    };
+
+    const desenhar = () => {
+        if (document.hidden) { rafId = null; return; }
+        ctx.clearRect(0, 0, w, h);
+        const maxDist = w < 640 ? 115 : 140;
+        const maxDistSq = maxDist * maxDist;
+        const mouseDist = 155;
+        const mouseDistSq = mouseDist * mouseDist;
+
+        for (let i = 0; i < nodes.length; i++) {
+            const p = nodes[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            if (p.x < 0 || p.x > w) p.vx *= -1;
+            if (p.y < 0 || p.y > h) p.vy *= -1;
+            p.x = Math.max(0, Math.min(w, p.x));
+            p.y = Math.max(0, Math.min(h, p.y));
+
+            // Reação suave ao cursor: repele levemente sem bagunçar o fundo
+            if (mouse.ativo) {
+                const dx = p.x - mouse.x;
+                const dy = p.y - mouse.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 > 1 && d2 < mouseDistSq) {
+                    const d = Math.sqrt(d2);
+                    const f = (1 - d / mouseDist) * 0.55;
+                    p.x += (dx / d) * f;
+                    p.y += (dy / d) * f;
+                    const alphaM = (1 - d / mouseDist) * 0.28;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(mouse.x, mouse.y);
+                    ctx.strokeStyle = `rgba(34, 211, 238, ${alphaM.toFixed(3)})`;
+                    ctx.lineWidth = 0.8;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        for (let i = 0; i < nodes.length; i++) {
+            const a = nodes[i];
+            for (let j = i + 1; j < nodes.length; j++) {
+                const b = nodes[j];
+                const dx = a.x - b.x;
+                const dy = a.y - b.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < maxDistSq) {
+                    const alpha = (1 - Math.sqrt(d2) / maxDist) * 0.16;
+                    ctx.beginPath();
+                    ctx.moveTo(a.x, a.y);
+                    ctx.lineTo(b.x, b.y);
+                    ctx.strokeStyle = (a.ciano || b.ciano)
+                        ? `rgba(34, 211, 238, ${alpha.toFixed(3)})`
+                        : `rgba(16, 185, 129, ${alpha.toFixed(3)})`;
+                    ctx.lineWidth = 0.7;
+                    ctx.stroke();
+                }
+            }
+        }
+
+        for (let i = 0; i < nodes.length; i++) {
+            const p = nodes[i];
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = p.ciano ? 'rgba(34, 211, 238, 0.36)' : 'rgba(16, 185, 129, 0.34)';
+            ctx.fill();
+        }
+        rafId = requestAnimationFrame(desenhar);
+    };
+
+    const iniciar = () => { if (!rafId && !document.hidden) rafId = requestAnimationFrame(desenhar); };
+    redimensionar();
+    iniciar();
+
+    window.addEventListener('resize', redimensionar, { passive: true });
+    window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') return;
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        mouse.ativo = true;
+    }, { passive: true });
+    window.addEventListener('pointerleave', () => { mouse.ativo = false; }, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) iniciar(); });
+}
+
 window.onload = () => {
+    initBgNetwork();
     atualizarBtnNotificacoes();
     setInterval(atualizarTimersProtocolo, 1000);
 

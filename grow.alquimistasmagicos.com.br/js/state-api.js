@@ -469,13 +469,13 @@ function atualizarCoresDinamicas(ti, ui, te, faseOpt) {
         let kpiCls = 'kpi-hum', textCls = 'text-sky-400';
         if (ui < 75.0) { kpiCls = 'kpi-err'; textCls = 'text-rose-400'; }
         else if (ui < 85.0) { kpiCls = 'kpi-warn'; textCls = 'text-amber-400'; }
-        cardUi.className = `kpi-card surface-card rounded-xl p-4 ${kpiCls}`;
-        valUi.className = `text-2xl md:text-3xl font-extrabold tabular-nums ${textCls}`;
+        cardUi.className = `kpi-card surface-card rounded-xl p-3 sm:p-4 ${kpiCls}`;
+        valUi.className = `text-xl sm:text-2xl md:text-3xl font-extrabold tabular-nums leading-tight ${textCls}`;
     }
 
     if (cardTe && valTe && Number.isFinite(te)) {
-        cardTe.className = 'kpi-card surface-card rounded-xl p-4 kpi-room';
-        valTe.className = 'text-2xl md:text-3xl font-extrabold tabular-nums text-rose-300';
+        cardTe.className = 'kpi-card surface-card rounded-xl p-3 sm:p-4 kpi-room';
+        valTe.className = 'text-xl sm:text-2xl md:text-3xl font-extrabold tabular-nums leading-tight text-rose-300';
     }
 }
 
@@ -497,16 +497,21 @@ function navegarView(view) {
 
     const clsDeskOn = 'nav-pill nav-pill-active px-3 py-1.5 text-xs rounded-lg font-semibold flex items-center gap-1.5';
     const clsDeskOff = 'nav-pill px-3 py-1.5 text-xs rounded-lg font-semibold flex items-center gap-1.5';
-    const clsMobOn = 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 font-bold text-[10px] gap-0.5 transition active:scale-95';
-    const clsMobOff = 'flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold text-[10px] gap-0.5 transition active:scale-95';
+    const clsMobOn = 'mob-nav-active min-h-[50px] flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 font-bold text-[10px] gap-0.5 transition active:scale-95';
+    const clsMobOff = 'min-h-[50px] flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold text-[10px] gap-0.5 transition active:scale-95';
+
+    const animarEntrada = (el, cls) => {
+        if (!el) return;
+        el.classList.remove('fade-in', 'view-enter-forward', 'view-enter-back');
+        void el.offsetWidth;
+        el.classList.add(cls);
+    };
 
     if (view === 'config') {
         if (viewDash) viewDash.classList.add('hidden');
         if (viewCfg) {
             viewCfg.classList.remove('hidden');
-            viewCfg.classList.remove('fade-in');
-            void viewCfg.offsetWidth;
-            viewCfg.classList.add('fade-in');
+            animarEntrada(viewCfg, 'view-enter-forward');
         }
         if (navBtnDash) navBtnDash.className = clsDeskOff;
         if (navBtnCfg) navBtnCfg.className = clsDeskOn;
@@ -522,7 +527,10 @@ function navegarView(view) {
         try { history.replaceState(null, '', '#config'); } catch (e) {}
     } else {
         if (viewCfg) viewCfg.classList.add('hidden');
-        if (viewDash) viewDash.classList.remove('hidden');
+        if (viewDash) {
+            viewDash.classList.remove('hidden');
+            animarEntrada(viewDash, 'view-enter-back');
+        }
         if (navBtnDash) navBtnDash.className = clsDeskOn;
         if (navBtnCfg) navBtnCfg.className = clsDeskOff;
         if (mobNavDash) mobNavDash.className = clsMobOn;

@@ -28,29 +28,34 @@ function fecharConfig() {
 }
 
 const abasConfig = ['clima', 'hvac', 'ota', 'sistema'];
+let _abaConfigIdxAtual = 0;
 function trocarAbaConfig(abaAlvo) {
     // Mantém compatibilidade com atalhos antigos ('luz' e 'admin')
     let focoEl = null;
     if (abaAlvo === 'luz') { abaAlvo = 'clima'; focoEl = 'cardIluminacaoConfig'; }
     if (abaAlvo === 'admin') { abaAlvo = 'sistema'; focoEl = 'cardAdminConfig'; }
 
+    const novoIdx = abasConfig.indexOf(abaAlvo);
+    const dirCls = novoIdx >= _abaConfigIdxAtual ? 'tab-enter-right' : 'tab-enter-left';
+    if (novoIdx >= 0) _abaConfigIdxAtual = novoIdx;
+
     abasConfig.forEach(aba => {
         const btn = document.getElementById('tabBtn' + aba.charAt(0).toUpperCase() + aba.slice(1));
         const content = document.getElementById('tabContent' + aba.charAt(0).toUpperCase() + aba.slice(1));
         if (aba === abaAlvo) {
             if (content) {
-                content.classList.remove('hidden');
-                content.classList.remove('fade-in');
+                content.classList.remove('hidden', 'fade-in', 'tab-enter-right', 'tab-enter-left');
                 void content.offsetWidth;
-                content.classList.add('fade-in');
+                content.classList.add(dirCls);
             }
             if (btn) {
-                btn.className = 'text-left px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-semibold flex items-center gap-2.5 transition-all bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
+                btn.className = 'tab-cfg-active text-left px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-semibold flex items-center gap-2.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
+                try { btn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' }); } catch (e) {}
             }
         } else {
             if (content) content.classList.add('hidden');
             if (btn) {
-                btn.className = 'text-left px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-semibold flex items-center gap-2.5 transition-all text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent shrink-0';
+                btn.className = 'text-left px-3.5 py-2.5 rounded-xl text-xs md:text-sm font-semibold flex items-center gap-2.5 text-slate-400 hover:text-white hover:bg-slate-800/70 border border-transparent shrink-0';
             }
         }
     });
