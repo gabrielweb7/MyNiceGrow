@@ -60,14 +60,28 @@ function lerVersaoFirmwareNuvem() {
     return '--';
 }
 
-$gitCandidatos = [
-    __DIR__ . '/../.git/refs/heads/main',
-    __DIR__ . '/../../.git/refs/heads/main'
-];
 $gitHash = 'Desconhecido';
-foreach ($gitCandidatos as $g) {
-    if (file_exists($g)) {
-        $gitHash = substr(trim(file_get_contents($g)), 0, 7);
+foreach ([__DIR__ . '/../.git', __DIR__ . '/../../.git'] as $gitDir) {
+    $headFile = $gitDir . '/HEAD';
+    if (!is_file($headFile)) continue;
+    $head = trim((string)@file_get_contents($headFile));
+    if (strpos($head, 'ref: ') === 0) {
+        $ref = trim(substr($head, 5));
+        $refFile = $gitDir . '/' . $ref;
+        if (is_file($refFile)) {
+            $hash = trim((string)@file_get_contents($refFile));
+            if ($hash !== '') { $gitHash = substr($hash, 0, 7); break; }
+        }
+        $packed = $gitDir . '/packed-refs';
+        if (is_file($packed)) {
+            foreach (@file($packed, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                if ($line[0] === '#' || $line[0] === '^') continue;
+                $parts = explode(' ', $line, 2);
+                if (count($parts) === 2 && trim($parts[1]) === $ref) { $gitHash = substr(trim($parts[0]), 0, 7); break 2; }
+            }
+        }
+    } elseif (preg_match('/^[0-9a-f]{7,40}$/i', $head)) {
+        $gitHash = substr($head, 0, 7);
         break;
     }
 }

@@ -23,13 +23,17 @@ setTimeout(() => {
    document.getElementById('btnZoomFuturo').click();
    smokeChecks.zoomFuturo = typeof zoomAtivoFuturo !== 'undefined' && zoomAtivoFuturo;
    document.getElementById('btnResetZoom').click();
+   smokeChecks.zoom24h = typeof zoomAtivo3h !== 'undefined' && !zoomAtivo3h && !zoomAtivoFuturo;
+   document.getElementById('btnRange3h').click();
    smokeChecks.zoomFoco = typeof zoomAtivo3h !== 'undefined' && zoomAtivo3h;
    abrirConfig('clima');
-   for (const aba of ['clima', 'hvac', 'luz']) {
+   for (const aba of ['clima', 'hvac', 'ota', 'sistema']) {
       trocarAbaConfig(aba);
       const id = 'tabContent' + aba[0].toUpperCase() + aba.slice(1);
       smokeChecks[aba] = !document.getElementById(id).classList.contains('hidden');
    }
+   trocarAbaConfig('luz');
+   smokeChecks.aliasLuz = !document.getElementById('tabContentClima').classList.contains('hidden');
    fecharConfig();
    smokeChecks.volta = !document.getElementById('viewDashboard').classList.contains('hidden');
  } catch (e) { smokeErrors.push(String(e)); }
@@ -47,7 +51,7 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/smoke-report') {
         let body = ''; req.on('data', c => body += c); req.on('end', () => {
             received = true; clearTimeout(deadline); const r = JSON.parse(body);
-            console.log(r); if (Object.values(r.checks || {}).some(v => !v) || Object.keys(r.checks || {}).length !== 6 || r.errors.length || !r.canvas || !r.chart || !r.dados || !(r.larguraGrafico > 0)) process.exitCode = 1;
+            console.log(r); if (Object.values(r.checks || {}).some(v => !v) || Object.keys(r.checks || {}).length !== 9 || r.errors.length || !r.canvas || !r.chart || !r.dados || !(r.larguraGrafico > 0)) process.exitCode = 1;
             res.end('ok'); server.close();
         }); return;
     }

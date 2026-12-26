@@ -181,7 +181,6 @@ if ($method === 'POST') {
     // Comandos pendentes só são entregues no envio individual (objeto), senão eram perdidos.
     $envioEmLote = isset($data[0]);
     if (!$envioEmLote) {
-        @file_put_contents(__DIR__ . '/last_esp_post.json', $json);
         $data = [$data];
     }
 
@@ -398,9 +397,37 @@ elseif ($method === 'GET') {
         }
         exit;
     }
-    // Ação administrativa para limpar ruídos e picos de interferência
+    function lerHashGit($raizes) {
+    foreach ($raizes as $gitDir) {
+        $headFile = $gitDir . '/HEAD';
+        if (!is_file($headFile)) continue;
+        $head = trim((string)@file_get_contents($headFile));
+        if ($head === '') continue;
+        if (strpos($head, 'ref: ') === 0) {
+            $ref = trim(substr($head, 5));
+            $refFile = $gitDir . '/' . $ref;
+            if (is_file($refFile)) {
+                $hash = trim((string)@file_get_contents($refFile));
+                if ($hash !== '') return substr($hash, 0, 7);
+            }
+            $packed = $gitDir . '/packed-refs';
+            if (is_file($packed)) {
+                foreach (@file($packed, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                    if ($line[0] === '#' || $line[0] === '^') continue;
+                    $parts = explode(' ', $line, 2);
+                    if (count($parts) === 2 && trim($parts[1]) === $ref) return substr(trim($parts[0]), 0, 7);
+                }
+            }
+        } elseif (preg_match('/^[0-9a-f]{7,40}$/i', $head)) {
+            return substr($head, 0, 7);
+        }
+    }
+    return 'Desconhecido';
+}
+
+// Ação administrativa para limpar ruídos e picos fisicamente impossíveis
     if (isset($_GET['limpar_ruido']) && defined('ADMIN_KEY') && hash_equals(ADMIN_KEY, (string)$_GET['limpar_ruido'])) {
-        $conn->query("DELETE FROM telemetria WHERE hum_ext > 100 OR (temp_ext < 18.5 AND hum_ext > 90)");
+        $conn->query("DELETE FROM telemetria WHERE hum_ext > 100 OR temp_ext < -10 OR temp_ext > 60");
         $rem = $conn->affected_rows;
         die(json_encode(["status" => "ok", "removidos" => $rem]));
     }
@@ -411,9 +438,8 @@ elseif ($method === 'GET') {
     
     // Para polling rápido de tempo real (limit <= 5), busca direta ultra-rápida
     $queryLimit = ($limit <= 5) ? ($limit * 2) : min(25000, $limit * 3);
-    // BUG CORRIGIDO: temp_ext >= 15 apagava noites frias do gráfico; agora filtra apenas
-    // leituras fisicamente impossíveis (< -10°C) ou ruído extremo (hum_ext > 100).
-    $sql = "SELECT * FROM telemetria WHERE (hum_ext <= 100 OR hum_ext IS NULL) AND (temp_ext >= -10 OR temp_ext IS NULL) ORDER BY id DESC LIMIT $queryLimit";
+    // Ordena por timestamp (não por id) para que lotes offline atrasados não virem a "última" leitura.
+    $sql = "SELECT * FROM telemetria WHERE (hum_ext <= 100 OR hum_ext IS NULL) AND (temp_ext >= -10 OR temp_ext IS NULL) ORDER BY timestamp DESC, id DESC LIMIT $queryLimit";
     $result = $conn->query($sql);
     
     // Headers de Versão
@@ -421,10 +447,7 @@ elseif ($method === 'GET') {
     $boardModel = file_exists(__DIR__ . '/board_model.txt') ? file_get_contents(__DIR__ . '/board_model.txt') : 'ESP32-C3';
     $binGet = caminhoBinFirmware($boardModel);
     $fwNuvem = $binGet ? (string)filemtime($binGet) : '0';
-    
-    // Obtém o Hash do Git da Nuvem (pasta superior)
-    $gitHead = __DIR__ . '/../../.git/refs/heads/main';
-    $gitHash = file_exists($gitHead) ? substr(trim(file_get_contents($gitHead)), 0, 7) : 'Desconhecido';
+    $gitHash = lerHashGit([__DIR__ . '/../../.git', __DIR__ . '/../.git']);
 
     header("X-Fw-Placa: " . trim($fwPlaca));
     header("X-Fw-Nuvem: " . trim($fwNuvem));

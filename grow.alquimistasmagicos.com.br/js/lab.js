@@ -19,8 +19,17 @@ let twinTimer = null;
 let liveTelemetryRow = null;
 const simReles = { luz: false, umid: false, vento: false, exaust: false, ar: false };
 
+let abaLabAtual = 'twin';
+
 document.addEventListener('DOMContentLoaded', () => {
     carregarPrefsAnalytics();
+    try {
+        const ec = JSON.parse(localStorage.getItem('labEnergiaPrefs') || 'null');
+        if (ec) {
+            if (document.getElementById('cfgWattsAc') && ec.watts) document.getElementById('cfgWattsAc').value = ec.watts;
+            if (document.getElementById('cfgTarifaKwh') && ec.tarifa) document.getElementById('cfgTarifaKwh').value = ec.tarifa;
+        }
+    } catch (e) {}
     if (window.initTwin3D) {
         try {
             window.initTwin3D(document.getElementById('twin3dContainer'));
@@ -30,7 +39,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     carregarLab(30);
     atualizarConsoleAoVivo();
-    setInterval(atualizarConsoleAoVivo, 10000);
+    setInterval(() => {
+        if (!document.hidden && (abaLabAtual === 'seguranca' || (abaLabAtual === 'twin' && twinModo === 'live'))) {
+            atualizarConsoleAoVivo();
+        }
+    }, 10000);
     iniciarMultiplayerTwin();
     iniciarJoystickMinecraft();
     updateTwinFpsHintText(false);
@@ -124,6 +137,7 @@ function iniciarMultiplayerTwin() {
 
     async function syncMp(force) {
         if (mpBusy || !window.getTwinPlayerPose) return;
+        if (!force && (document.hidden || abaLabAtual !== 'twin')) return;
         const pose = window.getTwinPlayerPose();
         const now = Date.now();
         const interval = (mpOnlineCount > 1 || pose.inFps || pose.droppedItems)
@@ -206,6 +220,10 @@ function iniciarMultiplayerTwin() {
 }
 
 function trocarAbaLab(aba) {
+    abaLabAtual = aba;
+    if (window.setTwinRenderActive) window.setTwinRenderActive(aba === 'twin');
+    const periodoWrap = document.getElementById('labPeriodoWrap');
+    if (periodoWrap) periodoWrap.classList.toggle('hidden', aba === 'twin');
     const mapa = {
         twin: ['secLabTwin', 'tabLabTwin'],
         seguranca: ['secLabSeguranca', 'tabLabSeguranca'],
@@ -216,12 +234,15 @@ function trocarAbaLab(aba) {
         const btn = document.getElementById(mapa[k][1]);
         if (k === aba) {
             if (sec) sec.classList.remove('hidden');
-            if (btn) btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0 transition';
+            if (btn) btn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0 transition';
         } else {
             if (sec) sec.classList.add('hidden');
-            if (btn) btn.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800 shrink-0 transition';
+            if (btn) btn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white bg-slate-900/60 border border-slate-800 shrink-0 transition';
         }
     });
+    if (aba === 'seguranca' && window.consultarEventosReles) {
+        window.consultarEventosReles('labListaEventosReais');
+    }
     if (aba === 'analytics') {
         requestAnimationFrame(() => {
             if (chartDiario) chartDiario.resize();
@@ -285,6 +306,21 @@ function renderResumo() {
     document.getElementById('kpiSaudeBio').textContent = `${pct95}% do tempo com UR ≥ 95%`;
     document.getElementById('kpiHorasUso').textContent = `${hAr}h / ${hEx}h / ${hUm}h`;
     document.getElementById('kpiRegistros').textContent = `${tot.toLocaleString('pt-BR')} minutos registrados`;
+    const compEl = document.getElementById('labComparativoHojeOntem');
+    const c = labData.hoje_vs_ontem;
+    if (compEl && c) {
+        const fmtDelta = (h, o, unit) => {
+            const hv = parseFloat(h), ov = parseFloat(o);
+            if (!Number.isFinite(hv) || !Number.isFinite(ov)) return '--';
+            const d = hv - ov;
+            return `${d >= 0 ? '+' : ''}${d.toFixed(1)}${unit}`;
+        };
+        const dMinAr = (Number(c.hoje_min_ar || 0) - Number(c.ontem_min_ar || 0));
+        compEl.innerHTML =
+            `<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">Hoje vs Ontem: <strong class="text-orange-300">${fmtDelta(c.hoje_temp, c.ontem_temp, '°C')}</strong></span>` +
+            `<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">UR <strong class="text-sky-300">${fmtDelta(c.hoje_hum, c.ontem_hum, '%')}</strong></span>` +
+            `<span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">AC <strong class="text-cyan-300">${dMinAr >= 0 ? '+' : ''}${dMinAr} min</strong></span>`;
+    }
     recalcularCusto();
 }
 
@@ -293,6 +329,7 @@ function recalcularCusto() {
     const r = labData.resumo;
     const wattsAc = parseFloat(document.getElementById('cfgWattsAc')?.value || 900);
     const tarifa = parseFloat(document.getElementById('cfgTarifaKwh')?.value || 0.95);
+    try { localStorage.setItem('labEnergiaPrefs', JSON.stringify({ watts: wattsAc, tarifa })); } catch (e) {}
     const kwhAc = (parseInt(r.min_ar || 0, 10) / 60) * (wattsAc / 1000);
     const kwhOutros = ((parseInt(r.min_umid || 0, 10) / 60) * 0.035) +
                       ((parseInt(r.min_luz || 0, 10) / 60) * 0.025) +
@@ -406,7 +443,6 @@ function renderAnomalias() {
 
     const filtrados = (an.itens || []).filter(a => {
         if (anomFiltro === 'todas') return true;
-        if (anomFiltro === 'alerta') return a.severidade === 'atencao' || a.severidade === 'alerta';
         return a.severidade === anomFiltro;
     });
     lista.innerHTML = filtrados.length === 0
@@ -716,11 +752,6 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-function desativarFpsSetPreset(preset) {
-    if (twinFpsAtivo) toggleTwinFpsUI();
-    if (window.setTwinCameraPreset) window.setTwinCameraPreset(preset);
-}
-
 function toggleAutoRotUI() {
     if (!window.toggleTwinAutoRotate) return;
     const on = window.toggleTwinAutoRotate();
@@ -995,19 +1026,20 @@ function atualizarHudTwin() {
     if (!f) return;
 
     const ti = parseFloat(f.temp_int);
-    const te = f.temp_ext !== null ? parseFloat(f.temp_ext) : NaN;
+    const te = f.temp_ext !== null && f.temp_ext !== undefined ? parseFloat(f.temp_ext) : NaN;
     const hi = parseFloat(f.hum_int);
-    const svp = 0.61078 * Math.exp((17.27 * ti) / (ti + 237.3));
-    const vpd = Math.max(0, svp * (1 - hi / 100));
+    const hasTi = Number.isFinite(ti);
+    const hasHi = Number.isFinite(hi) && hi > 0;
+    const vpd = (hasTi && hasHi) ? Math.max(0, 0.61078 * Math.exp((17.27 * ti) / (ti + 237.3)) * (1 - hi / 100)) : NaN;
 
     const horaTxt = twinModo === 'simular'
-        ? '🧪 MODO TESTE 3D'
-        : (f.timestamp ? `🔴 ${f.timestamp.slice(5, 19)}` : f.slot.slice(5, 16));
+        ? 'SIMULAÇÃO 3D'
+        : (f.timestamp ? `${f.timestamp.slice(5, 19)}` : (f.slot || '--').slice(5, 16));
     document.getElementById('twinHudHora').textContent = horaTxt;
-    document.getElementById('twinTempInt').textContent = `${ti.toFixed(1)}°C`;
-    document.getElementById('twinTempExt').textContent = isNaN(te) ? '--°C' : `${te.toFixed(1)}°C`;
-    document.getElementById('twinHumInt').textContent = `${hi.toFixed(1)}%`;
-    document.getElementById('twinVpd').textContent = `${vpd.toFixed(2)} kPa`;
+    document.getElementById('twinTempInt').textContent = hasTi ? `${ti.toFixed(1)}°C` : '--°C';
+    document.getElementById('twinTempExt').textContent = Number.isFinite(te) ? `${te.toFixed(1)}°C` : '--°C';
+    document.getElementById('twinHumInt').textContent = hasHi ? `${hi.toFixed(1)}%` : '--%';
+    document.getElementById('twinVpd').textContent = Number.isFinite(vpd) ? `${vpd.toFixed(2)} kPa` : '-- kPa';
 
     const rLuz = parseInt(f.rele_luz || 0, 10) === 1;
     const rUmid = parseInt(f.rele_umid || 0, 10) === 1;
@@ -1015,14 +1047,14 @@ function atualizarHudTwin() {
     const rExaust = parseInt(f.rele_exaust || 0, 10) === 1;
     const rAr = parseInt(f.rele_ar || 0, 10) === 1;
 
-    lastTwinFrameState = { ti, te: isNaN(te) ? 26 : te, hi, vpd, luz: rLuz, umid: rUmid, vento: rVento, exaust: rExaust, ar: rAr };
+    lastTwinFrameState = { ti: hasTi ? ti : 26.5, te: Number.isFinite(te) ? te : 26, hi: hasHi ? hi : 90, vpd: Number.isFinite(vpd) ? vpd : 0, luz: rLuz, umid: rUmid, vento: rVento, exaust: rExaust, ar: rAr };
     if (twinEquipSelecionado) renderTwinEquipCard();
 
     if (window.updateTwin3DState) {
         window.updateTwin3DState({
-            tempInt: ti,
-            tempExt: isNaN(te) ? 26 : te,
-            humInt: hi,
+            tempInt: hasTi ? ti : 26.5,
+            tempExt: Number.isFinite(te) ? te : 26,
+            humInt: hasHi ? hi : 90,
             luz: rLuz,
             umid: rUmid,
             vento: rVento,
@@ -1079,7 +1111,7 @@ function renderSeguranca360() {
             <span class="font-bold ${ok ? 'text-emerald-300' : 'text-amber-300'}">${val}</span>
         </div>`;
 
-    const temChaveAdmin = !!(localStorage.getItem('adminPass') || localStorage.getItem('grow_admin_key'));
+    const temChaveAdmin = !!localStorage.getItem('adminPass');
     document.getElementById('segListaInfra').innerHTML = [
         item(fw.error !== '1', 'Firmware em Execução', `${fw.vFirmware || '--'} (${fw.board || 'ESP32'})`),
         item(fw.canRollback === 1, 'Slot Rollback OTA', fw.canRollback === 1 ? 'Ativo' : 'Indisponível'),
@@ -1164,17 +1196,23 @@ function toggleConsolePause() {
 
 function copiarConsoleLab() {
     const txt = consoleLinhas.map(l => `[${l.hora}] [${l.tipo.toUpperCase()}] ${l.msg}`).join('\n');
-    if (navigator.clipboard) navigator.clipboard.writeText(txt);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => {
+        const el = document.getElementById('consoleCountLbl');
+        if (el) { const prev = el.textContent; el.textContent = 'Copiado!'; setTimeout(() => { el.textContent = prev; }, 1600); }
+    }).catch(() => {});
 }
 
 function baixarConsoleLog() {
     const txt = consoleLinhas.map(l => `[${l.hora}] [${l.tipo.toUpperCase()}] ${l.msg}`).join('\n');
     const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `grow-serial-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.log`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 }
 
 async function atualizarConsoleAoVivo() {
@@ -1253,13 +1291,16 @@ function copiarDiagnosticoLab() {
     const score = document.getElementById('segScoreBadge')?.textContent || '--';
     const titulo = document.getElementById('segScoreTitulo')?.textContent || '';
     const an = labData?.anomalias || { total_72h: 0, criticas_72h: 0 };
-    const txt = `=== DIAGNÓSTICO GROW IA 360° (${new Date().toLocaleString('pt-BR')}) ===\n` +
+    const txt = `=== DIAGNÓSTICO GROW DO TXAI (${new Date().toLocaleString('pt-BR')}) ===\n` +
         `Score: ${score} — ${titulo}\n` +
         `Firmware Placa: ${fwDataLab?.vFirmware || '--'} | Nuvem: ${fwDataLab?.vFirmwareNuvem || '--'}\n` +
         `Anomalias 72h: ${an.total_72h} (${an.criticas_72h} críticas)\n` +
         `Últimos eventos:\n` +
         consoleLinhas.slice(0, 15).map(l => `[${l.hora}] ${l.msg}`).join('\n');
-    navigator.clipboard?.writeText(txt);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => {
+        const el = document.getElementById('consoleCountLbl');
+        if (el) { const prev = el.textContent; el.textContent = 'Diagnóstico copiado!'; setTimeout(() => { el.textContent = prev; }, 1800); }
+    }).catch(() => {});
 }
 
 function renderConsoleLab() {

@@ -50,12 +50,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     flock($fp, LOCK_EX);
 
     $cmd = [];
-    $pastas_status_cmd = [
-        __DIR__,
-        __DIR__ . '/../../api',
-        __DIR__ . '/../api',
-        __DIR__ . '/../grow.alquimistasmagicos.com.br/api'
-    ];
 
     if (isset($_POST['fase'])) {
         $f = (int)$_POST['fase'];
@@ -63,31 +57,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cmd['fase'] = $f;
         }
     }
+    // Não sobrescreve modo_*.txt aqui: os arquivos refletem apenas o modo
+    // efetivamente confirmado pela placa no próximo POST de telemetria.
     if (isset($_POST['luz'])) {
         $l = (int)$_POST['luz']; // 0: AUTO, 1: ON, 2: OFF
         if (in_array($l, [0, 1, 2], true)) {
             $cmd['luz'] = $l;
-            foreach ($pastas_status_cmd as $pDir) {
-                if (is_dir($pDir)) @file_put_contents($pDir . '/modo_luz.txt', (string)$l);
-            }
         }
     }
     if (isset($_POST['ar'])) {
         $a = (int)$_POST['ar']; // 0: AUTO, 1: ON, 2: OFF
         if (in_array($a, [0, 1, 2], true)) {
             $cmd['ar'] = $a;
-            foreach ($pastas_status_cmd as $pDir) {
-                if (is_dir($pDir)) @file_put_contents($pDir . '/modo_ar.txt', (string)$a);
-            }
         }
     }
     if (isset($_POST['vento_ext'])) {
         $ve = (int)$_POST['vento_ext']; // 0: AUTO, 1: ON, 2: OFF
         if (in_array($ve, [0, 1, 2], true)) {
             $cmd['vento_ext'] = $ve;
-            foreach ($pastas_status_cmd as $pDir) {
-                if (is_dir($pDir)) @file_put_contents($pDir . '/modo_vento_ext.txt', (string)$ve);
-            }
         }
     }
     if (isset($_POST['ota'])) $cmd['ota'] = 1;
@@ -246,7 +233,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         fclose($fp);
 
         $espelhos_cmd = [
-            __DIR__ . '/comando_pendente.json',
             __DIR__ . '/../../api/comando_pendente.json',
             __DIR__ . '/../api/comando_pendente.json',
             __DIR__ . '/../grow.alquimistasmagicos.com.br/api/comando_pendente.json'

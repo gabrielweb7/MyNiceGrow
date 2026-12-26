@@ -11,6 +11,8 @@
 (function () {
     let scene, camera, renderer, container;
     let initialized = false;
+    let renderActive = true;
+    let lastFrameAt = 0;
     let simTime = 0;
 
     let ledBarMat, ledLight, ledConeMat, ambientLight;
@@ -26,7 +28,6 @@
     let fpsHandsGroup, fpsHandL, fpsHandR;
     let heldRock = null, grabAnim = 0, heldYawOffset = 0;
     const fallingRocks = [];
-    const pickableRocks = [];
     const pickableItems = [];
     const shelfUnits = [];
     let snapPreviewMesh = null;
@@ -34,7 +35,6 @@
     let hoverAuraGroup = null, hoverAuraMat = null, hoverEdgeMat = null;
     let hoverRay = null, hoverCenter = null, hoverBox = null, hoverSize = null, hoverPos = null;
     let lastSnapTarget = null;
-    let pendingDroppedRock = null;
     const pendingDroppedItems = [];
     let waterTexRef;
     const lakeMists = [];
@@ -1067,15 +1067,7 @@
         group.add(exaustHelice);
         tagInteractive(exaustTube, 'exaust');
         tagInteractive(exaustHelice, 'exaust');
-        registerPickable(group, {
-            isShelf: true,
-            halfH: 0,
-            holdDist: 2.45,
-            halfW: 0.68,
-            halfD: 0.56,
-            shelfLevels: [0.362, 0.932, 1.492]
-        });
-
+        // A estufa permanece fixa nas coordenadas dos dutos/mangueira/partículas.
         return group;
     }
 
@@ -1119,7 +1111,6 @@
         }
 
         // 2. Partículas iniciais homogêneas no quarto (620 em grade estratificada 3D)
-        const roomRem = AIR_COUNT - TENT_SEED;
         const nx = 10, ny = 8, nz = 8;
         let idx = TENT_SEED;
         for (let ix = 0; ix < nx && idx < AIR_COUNT; ix++) {
@@ -1995,7 +1986,6 @@
             rock.receiveShadow = true;
             world.add(rock);
             registerPickable(rock, { halfH: 0.22 * rs, holdDist: 1.45, rockIndex: rockCount });
-            pickableRocks.push(rock);
             rockCount++;
         }
 
@@ -2342,9 +2332,14 @@
         document.addEventListener('visibilitychange', () => { if (document.hidden) clearInputs(); });
     }
 
-    function animate() {
+    function animate(nowMs) {
         requestAnimationFrame(animate);
-        if (!renderer || !scene || !camera) return;
+        if (!renderer || !scene || !camera || document.hidden || !renderActive) {
+            lastFrameAt = nowMs || 0;
+            return;
+        }
+        const dtScale = lastFrameAt ? Math.min(2.5, Math.max(0.25, ((nowMs - lastFrameAt) / 16.6667))) : 1.0;
+        lastFrameAt = nowMs || 0;
 
         const w = container.clientWidth, h = container.clientHeight;
         if (w > 0 && h > 0) {
@@ -2370,7 +2365,7 @@
             const joyScale = joyMag > 0.001 ? joyDead / joyMag : 0;
             const jx = cam.joyX * joyScale;
             const jy = cam.joyY * joyScale;
-            const speed = cam.keys.shift ? 0.16 : (joyMag > 0.08 ? (0.045 + 0.070 * joyDead) : 0.068);
+            const speed = (cam.keys.shift ? 0.16 : (joyMag > 0.08 ? (0.045 + 0.070 * joyDead) : 0.068)) * dtScale;
             const fwdX = -Math.sin(cam.fpsYaw);
             const fwdZ = -Math.cos(cam.fpsYaw);
             const rightX = Math.cos(cam.fpsYaw);
@@ -2427,8 +2422,8 @@
             cam.fpsX = nx;
             cam.fpsZ = nz;
             const floorEyeY = Math.max(0.0, getGroundHeight(cam.fpsX, cam.fpsZ)) + 1.62;
-            cam.fpsVelY -= 0.011;
-            cam.fpsY += cam.fpsVelY;
+            cam.fpsVelY -= 0.011 * dtScale;
+            cam.fpsY += cam.fpsVelY * dtScale;
             if (cam.fpsY <= floorEyeY) {
                 cam.fpsY = floorEyeY;
                 cam.fpsVelY = 0;
@@ -3022,6 +3017,11 @@
         animate();
     };
 
+    window.setTwinRenderActive = function (ativo) {
+        renderActive = !!ativo;
+        lastFrameAt = 0;
+    };
+
     window.updateTwin3DState = function (s) {
         if (!s) return;
         if (s.tempInt !== undefined) state.tempInt = Number(s.tempInt);
@@ -3175,7 +3175,6 @@
     };
 
     window.consumeTwinDroppedRock = function () {
-        pendingDroppedRock = null;
         pendingDroppedItems.length = 0;
     };
 
@@ -3184,7 +3183,6 @@
         lastSnapTarget = null;
         clearPlacementGhost();
         if (typeof window.onTwinHeldChange === 'function') window.onTwinHeldChange(false);
-        pendingDroppedRock = null;
         pendingDroppedItems.length = 0;
         fallingRocks.length = 0;
         if (snapPreviewMesh) snapPreviewMesh.visible = false;

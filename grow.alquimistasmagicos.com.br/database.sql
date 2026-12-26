@@ -22,3 +22,13 @@ CREATE TABLE IF NOT EXISTS config_sistema (
     valor LONGTEXT,
     atualizado_em INT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS eventos_reles (
+    id CHAR(24) PRIMARY KEY,
+    ordem BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+    instante BIGINT UNSIGNED NOT NULL,
+    rele VARCHAR(24) NOT NULL,
+    ligado TINYINT NOT NULL,
+    motivo VARCHAR(48) NOT NULL,
+    INDEX idx_instante (instante)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

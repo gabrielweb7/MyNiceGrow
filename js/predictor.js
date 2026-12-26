@@ -47,29 +47,28 @@ function calcularProjecaoTermica({
 
     // Parâmetros do modelo térmico do AC, ventilação programada e clima externo.
     const hvac = (configClima && configClima.hvac) ? configClima.hvac : {};
-    const tMeta = (cfgProj && cfgProj.tX) ? parseFloat(cfgProj.tX) : 28.0;
-    const tCongelaSim = (hvac.tCongela !== undefined) ? parseFloat(hvac.tCongela) : 15.0;
-    const tHistereseArSim = (hvac.tHistereseAr !== undefined) ? Math.max(0, Math.min(5.0, parseFloat(hvac.tHistereseAr))) : 1.0;
+    const parseIntClamped = (val, def, mn, mx) => {
+        const n = parseInt(val, 10);
+        return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def;
+    };
+    const parseFloatClamped = (val, def, mn, mx) => {
+        const n = parseFloat(val);
+        return Number.isFinite(n) ? Math.max(mn, Math.min(mx, n)) : def;
+    };
+    const arUsaInterno = hvac.sensorAr !== 'externo';
+    const tMeta = (cfgProj && cfgProj.tX) ? parseFloatClamped(cfgProj.tX, 28.0, 15.0, 35.0) : 28.0;
+    const tCongelaSim = parseFloatClamped(hvac.tCongela, 15.0, 5.0, 25.0);
+    const tHistereseArSim = parseFloatClamped(hvac.tHistereseAr, 1.0, 0.0, 5.0);
     const tMetaOff = Math.max(tCongelaSim + 0.2, tMeta - tHistereseArSim);
-    const tPosMetaMin = (hvac.tPosMeta !== undefined) ? Math.max(0, Math.min(60, parseInt(hvac.tPosMeta, 10))) : 5;
-    const tMaxRunMin = Math.max(10, parseInt(hvac.tMaxRun || 45, 10));
-    const tIntervaloMinAr = (hvac.tIntervaloMinAr !== undefined) ? Math.max(0, Math.min(180, parseInt(hvac.tIntervaloMinAr, 10))) : 60;
-    const janelaArFrioMin = 0; // Exaustão extra após o AC removida; permanece apenas o pulso configurado por ciclo.
-    const tDeltaExtSim = (hvac.tDeltaExt !== undefined) ? parseFloat(hvac.tDeltaExt) : 0.4;
-    const tDeltaSaidaSim = Math.min(tDeltaExtSim, (hvac.tDeltaSaida !== undefined) ? parseFloat(hvac.tDeltaSaida) : 0.1);
-    const tSifaoMinSim = (hvac.tSifaoTempMin !== undefined) ? parseFloat(hvac.tSifaoTempMin) : 22.0;
-    const uGuardaCorteSim = (hvac.uGuardaCorte !== undefined) ? parseFloat(hvac.uGuardaCorte) : 90.0;
-    const uAlvoSim = (cfgProj && (cfgProj.uA !== undefined || cfgProj.uN !== undefined)) ? parseFloat(cfgProj.uA !== undefined ? cfgProj.uA : cfgProj.uN) : 95.0;
-    const uRetornoAlvoSim = (hvac.uRetornoAlvo === undefined || parseInt(hvac.uRetornoAlvo, 10) !== 0);
-    const uGuardaRetornoSim = Math.max(uGuardaCorteSim, uRetornoAlvoSim ? uAlvoSim : parseFloat(hvac.uGuardaRetorno !== undefined ? hvac.uGuardaRetorno : 99.0));
-    const tEvapPreMin = 0; // Pré-resfriamento evaporativo desativado definitivamente
-    const tEvapAntecipaSim = (hvac.tEvapAnt !== undefined) ? Math.max(0, Math.min(1.5, parseFloat(hvac.tEvapAnt))) : 0.3;
-    const tEvapCooldownMin = (hvac.tEvapCool !== undefined) ? Math.max(10, Math.min(180, parseInt(hvac.tEvapCool, 10))) : 45;
+    const tPosMetaMin = parseIntClamped(hvac.tPosMeta, 5, 0, 60);
+    const tMaxRunMin = parseIntClamped(hvac.tMaxRun, 45, 10, 180);
+    const tIntervaloMinAr = parseIntClamped(hvac.tIntervaloMinAr, 60, 0, 180);
+    const uAlvoSim = (cfgProj && (cfgProj.uA !== undefined || cfgProj.uN !== undefined)) ? parseFloatClamped(cfgProj.uA !== undefined ? cfgProj.uA : cfgProj.uN, 95.0, 40.0, 99.0) : 95.0;
 
     // Analisa todo o histórico real (AC na sala e estufa, rebote pós-AC 2 estágios, regressão de Newton, perfil horário, FAE puro vs Sifão e umidade)
     const FAE_LEN = 18;
     const duracoesCicloMin = [], coolRatesObs = [], dropsObs = [], roomCoolRatesObs = [], roomDropsObs = [], minRoomTempsObs = [];
-    const roomReboundFastObs = [], roomReboundSlowObs = [], growWarmRatesObs = [], sifaoMixRatesObs = [];
+    const roomReboundFastObs = [], roomReboundSlowObs = [], growWarmRatesObs = [];
     const humExaustRatesObs = [], humUmidRiseObs = [];
     const roomCeilingObs = [], newtonRoomPairs = [];
     const hourOffsetSum = new Array(24).fill(0), hourOffsetW = new Array(24).fill(0);
@@ -158,7 +157,7 @@ function calcularProjecaoTermica({
         }
 
         // Captura apenas eventos de FAE programado fora da janela Pós-AC (sem contaminar o molde de FAE curto!)
-        const emJanelaPosAcHist = (ultimoDesligamentoTs > 0 && (tsItem - ultimoDesligamentoTs) < Math.max(5, janelaArFrioMin) * 60000);
+        const emJanelaPosAcHist = (ultimoDesligamentoTs > 0 && (tsItem - ultimoDesligamentoTs) < 5 * 60000);
         if (exOn && prevExaust === 0) {
             lastFaeStartTs = tsItem;
             lastFaeWasProg = (!arOn && !emJanelaPosAcHist);
@@ -208,13 +207,6 @@ function calcularProjecaoTermica({
                     if (dtM <= 4.5 && dTeDtCur > -0.15 && dTeDtCur < 0.45) {
                         newtonRoomPairs.push({ te: prevTe, rate: dTeDtCur });
                     }
-                }
-
-                // Eficiência real de troca térmica durante Sifão / Exaustor com sala mais fria
-                if (!arOn && !prevAr && exOn && prevEx && tValid && teValid && !isNaN(prevTi) && !isNaN(prevTe)) {
-                    const gap = prevTi - prevTe;
-                    const kSif = (prevTi - tItem) / (gap * dtM);
-                    if (gap >= 0.6 && kSif > 0.01 && kSif < 0.40) sifaoMixRatesObs.push(kSif);
                 }
 
                 // Dinâmica real de umidade durante exaustão vs umidificação
@@ -455,7 +447,6 @@ function calcularProjecaoTermica({
     const kRoomReboundFast = calcMediana(roomReboundFastObs, 0.035, 0.015, 0.055);
     const kRoomDriftSlow = calcMediana(roomReboundSlowObs, Math.min(0.022, kRoomReboundFast * 0.50), 0.008, 0.032);
     const kGrowWarm = calcMediana(growWarmRatesObs, 0.036, 0.015, 0.11);
-    const kSifaoMix = calcMediana(sifaoMixRatesObs, 0.11, 0.04, 0.25);
     const kHumExaust = calcMediana(humExaustRatesObs, 0.082, 0.035, 0.22);
     const rHumUmidUp = calcMediana(humUmidRiseObs, 3.6, 1.4, 7.5);
     const avgDropPostMeta = dropsObs.length > 0
@@ -525,25 +516,24 @@ function calcularProjecaoTermica({
     let simPrevExaustOn = (dExaust.length > 0 && dExaust[dExaust.length - 1].y !== null);
 
     let simArOn = (arState === 1) ? true : ((arState === 2 || !cfgProj) ? false : lastArOn);
-    let simArPrev = simArOn;
     let simArInicioTs = simArOn ? (blocoInicio || maxTs) : 0;
     let simArAbaixoMetaTs = 0;
-    if (simArOn && lastTi !== null && lastTi < tMetaOff) {
-        simArAbaixoMetaTs = maxTs;
-        for (let i = amostras.length - 1; i >= 0; i--) {
-            if (parseInt(amostras[i].rele_ar) !== 1) break;
-            const tHist = parseFloat(amostras[i].temp_int);
-            if (isNaN(tHist) || tHist >= tMetaOff) break;
-            simArAbaixoMetaTs = amostras[i].unix_ts_min || (amostras[i].unix_ts ? amostras[i].unix_ts * 1000 : new Date(amostras[i].timestamp.replace(' ', 'T')).getTime());
+    if (simArOn) {
+        const refHistInit = arUsaInterno ? lastTi : (lastTe !== null && !isNaN(lastTe) ? lastTe : lastTi);
+        if (refHistInit !== null && refHistInit <= tMetaOff) {
+            simArAbaixoMetaTs = maxTs;
+            for (let i = amostras.length - 1; i >= 0; i--) {
+                if (parseInt(amostras[i].rele_ar) !== 1) break;
+                const tHist = parseFloat(arUsaInterno ? amostras[i].temp_int : amostras[i].temp_ext);
+                if (isNaN(tHist) || tHist > tMetaOff) break;
+                simArAbaixoMetaTs = amostras[i].unix_ts_min || (amostras[i].unix_ts ? amostras[i].unix_ts * 1000 : new Date(amostras[i].timestamp.replace(' ', 'T')).getTime());
+            }
         }
     }
     let simArUltimaPartidaTs = ultimaPartidaAcTs || 0;
     let simArUltimoDesligTs = ultimoDesligamentoTs || 0;
-    let simArFalhouCiclo = false;
     let simDescansoPreventivoAteTs = (!simArOn && ultimoMaxRunDesligTs > 0 && (maxTs - ultimoMaxRunDesligTs) < 10 * 60000)
         ? (ultimoMaxRunDesligTs + 10 * 60000) : 0;
-    let simSifaoAteTs = (!simArOn && ultimoDesligamentoTs > 0 && janelaArFrioMin > 0 && (maxTs - ultimoDesligamentoTs) < janelaArFrioMin * 60000)
-        ? (ultimoDesligamentoTs + janelaArFrioMin * 60000) : 0;
     const ultAmostra = amostras.length > 0 ? amostras[amostras.length - 1] : null;
     // Inicia o fantasma na etapa real mais recente e estima há quanto tempo ela
     // está ativa. A telemetria é minuto a minuto; essa idade é aproximada em ±1 min.
@@ -551,7 +541,6 @@ function calcularProjecaoTermica({
     let simEtapaCiclo = CICLO_FANTASMA_VENTO;
     let simEtapaIdadeMin = 0;
     let simInicioEtapaTs = maxTs;
-    let simSifaoPendente = false;
     if (ultAmostra) {
         const exNow = parseInt(ultAmostra.rele_exaust) === 1;
         const fanNow = parseInt(ultAmostra.rele_vento) === 1 || parseInt(ultAmostra.rele_umid) === 1;
@@ -580,24 +569,7 @@ function calcularProjecaoTermica({
             if (viuVento) simEtapaCiclo = CICLO_FANTASIA_PAUSA;
         }
     }
-    const ultExaustOnNow = ultAmostra ? (parseInt(ultAmostra.rele_exaust) === 1) : false;
-    const ultUmidOnNow = ultAmostra ? (parseInt(ultAmostra.rele_umid) === 1) : false;
-    const aproveitandoAgora = !!cfgProj && (simArOn || (simSifaoAteTs > 0 && maxTs < simSifaoAteTs));
-    let simInjecaoTermoOk = (aproveitandoAgora && ultExaustOnNow && lastTi !== null && lastTe !== null && lastTi > tSifaoMinSim && lastTe <= (lastTi - tDeltaSaidaSim));
-    let simGuardaUmidOk = true;
-    if (lastHi !== null && lastHi < uGuardaCorteSim) {
-        simGuardaUmidOk = false;
-    } else if (aproveitandoAgora && !ultExaustOnNow && ultUmidOnNow && lastHi !== null && lastHi < uGuardaRetornoSim && lastTi !== null && lastTe !== null && lastTi > tSifaoMinSim && lastTe <= (lastTi - tDeltaExtSim)) {
-        simGuardaUmidOk = false;
-    }
     let simHumInt = (lastHi !== null) ? lastHi : uAlvoSim;
-    let simUmidHist = (simHumInt < uAlvoSim);
-    let simEvapAtivo = false;
-    let simEvapInicioTs = 0;
-    let simEvapTempInicio = (lastTi !== null) ? lastTi : tMeta;
-    let simEvapCooldownAteTs = 0;
-    let simEvapOndaSeca = false;
-
     let primeiroAcTrigger = (simArOn && arState === 0 && lastArOn) ? simArInicioTs : null;
     let primeiroAcDesligaTs = null;
     let minTempPrimeiroCiclo = (lastTi !== null) ? lastTi : tAlvoPos;
@@ -649,7 +621,7 @@ function calcularProjecaoTermica({
             }
         } else {
             const minsDesdeOffSim = simArUltimoDesligTs > 0 ? ((t - simArUltimoDesligTs) / 60000) : 999;
-            const janelaReboundMin = Math.max(12, janelaArFrioMin || 15);
+            const janelaReboundMin = 15;
             const pesoFast = (tExtSim < tRoomEqSim - 0.15) ? Math.max(0, 0.45 * (1 - (minsDesdeOffSim / janelaReboundMin))) : 0;
             const rateRoom = pesoFast * kRoomReboundFast + (1 - pesoFast) * kRoomDriftSlow;
             const dRoomPhys = (tRoomEqSim - tExtSim) * (1 - Math.exp(-rateRoom * subDtMin));
@@ -664,90 +636,19 @@ function calcularProjecaoTermica({
             tExtSim += dRoomStep;
         }
 
-        // Controle térmico do AC com histerese e recuperação natural da temperatura.
-        // Só abre a janela Pós-AC se o AC realmente completou o objetivo (!simArFalhouCiclo)
-        if (simArPrev && !simArOn && janelaArFrioMin > 0 && !simArFalhouCiclo) {
-            simSifaoAteTs = t + (janelaArFrioMin * 60000);
-        } else if (simArOn || simArFalhouCiclo) {
-            simSifaoAteTs = 0;
-        }
-        simArPrev = simArOn;
-
-        const simEmJanelaSifao = (simSifaoAteTs > 0 && t < simSifaoAteTs);
-        const simEmPosMetaAc = (simArOn && simArAbaixoMetaTs > 0 && tPosMetaMin > 0);
-        const simAproveitandoFrio = !!cfgProj && ((!simArOn && simEmJanelaSifao) || (simEmPosMetaAc && janelaArFrioMin > 0));
-
-        // Pré-Resfriamento Evaporativo (Estágio 1 antes do AC)
-        const tWetSalaSim = calculaBulboUmidoStull(tExtSim, hExtSim);
-        const tDisparoEvapSim = tMeta - tEvapAntecipaSim;
-        const tMetaSucessoEvapSim = Math.max(tCongelaSim + 0.5, tMeta - Math.max(0.5, tHistereseArSim * 0.55));
-        const evapViavelSim = (hExtSim < 86.0 && tExtSim <= (tMeta + 1.5) && tWetSalaSim <= (tMeta - 1.2));
-        if (simEvapAtivo) {
-            const perdeuGrad = (hExtSim >= 89.0 || tExtSim > (tMeta + 2.0) || tWetSalaSim > (tMeta - 0.8));
-            const aqueceuDemais = (tIntBase !== null) && ((tIntBase >= tMeta + 0.4) || (tIntBase >= simEvapTempInicio + 0.35 && tIntBase >= tMeta - 0.1));
-            const sucessoEvap = (tIntBase !== null) && (tIntBase <= tMetaSucessoEvapSim && tIntBase <= simEvapTempInicio - 0.3);
-            const timeoutEvap = ((t - simEvapInicioTs) >= tEvapPreMin * 60000);
-            if (arState !== 0 || simArOn || simEmJanelaSifao || tEvapPreMin <= 0 || tIntBase === null || tIntBase <= tCongelaSim || t < simDescansoPreventivoAteTs) {
-                simEvapAtivo = false;
-                simEvapOndaSeca = false;
-            } else if (sucessoEvap) {
-                simEvapAtivo = false;
-                simEvapOndaSeca = false;
-                simEvapCooldownAteTs = t + Math.min(tEvapCooldownMin, 15) * 60000;
-            } else if (perdeuGrad || aqueceuDemais) {
-                simEvapAtivo = false;
-                simEvapOndaSeca = false;
-                simEvapCooldownAteTs = t + (tEvapCooldownMin * 60000);
-            } else if (timeoutEvap) {
-                simEvapAtivo = false;
-                simEvapOndaSeca = false;
-                if (tIntBase < tMeta && tIntBase <= simEvapTempInicio - 0.25) {
-                    simEvapCooldownAteTs = t + Math.min(tEvapCooldownMin, 15) * 60000;
-                } else {
-                    simEvapCooldownAteTs = t + (tEvapCooldownMin * 60000);
-                }
-            }
-        } else if (cfgProj && arState === 0 && tEvapPreMin > 0 && !simArOn && !simEmJanelaSifao && tIntBase !== null && tIntBase > tCongelaSim && t >= simDescansoPreventivoAteTs && t >= simEvapCooldownAteTs) {
-            if (tIntBase >= tDisparoEvapSim && tIntBase < (tMeta + 0.4) && evapViavelSim) {
-                simEvapAtivo = true;
-                simEvapInicioTs = t;
-                simEvapTempInicio = tIntBase;
-                simEvapOndaSeca = (simHumInt >= 95.5 && simHumInt >= uGuardaCorteSim);
-            }
-        }
-
-        if (!simAproveitandoFrio || tIntBase === null || tIntBase <= tSifaoMinSim) {
-            simInjecaoTermoOk = false;
-        } else if (tExtSim <= (tIntBase - tDeltaExtSim)) {
-            simInjecaoTermoOk = true;
-        } else if (tExtSim >= (tIntBase - tDeltaSaidaSim)) {
-            simInjecaoTermoOk = false;
-        }
-
-        if (!simAproveitandoFrio) {
-            if (simHumInt >= uGuardaCorteSim) simGuardaUmidOk = true;
-        } else if (simHumInt < uGuardaCorteSim) {
-            simGuardaUmidOk = false;
-        } else if (simHumInt >= uGuardaRetornoSim || simHumInt >= 99.5) {
-            simGuardaUmidOk = true;
-        }
-
         // O fantasma segue a mesma ordem do firmware: pulso interno, pausa,
-        // exaustor e reinício. Sifão apenas enfileira pedido no próximo slot.
-        if (simAproveitandoFrio && simInjecaoTermoOk && simGuardaUmidOk) simSifaoPendente = true;
+        // exaustor e reinício.
         // Envelhece a etapa antes de desenhá-la: a primeira amostra futura representa
         // o minuto seguinte, evitando estender pulsos em um minuto no preview.
         {
             simEtapaIdadeMin += subDtMin;
-            let duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
+            const duracaoEtapaMin = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? cicloVentoOnMin
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
-            if (simEtapaCiclo === CICLO_FANTASMA_EXAUST && duracaoEtapaMin === 0 && simSifaoPendente) duracaoEtapaMin = 1;
             if (duracaoEtapaMin > 0 && simEtapaIdadeMin >= duracaoEtapaMin) {
                 simEtapaCiclo = simEtapaCiclo === CICLO_FANTASMA_VENTO
                     ? CICLO_FANTASIA_PAUSA
                     : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? CICLO_FANTASMA_EXAUST : CICLO_FANTASMA_VENTO);
-                if (simEtapaCiclo === CICLO_FANTASMA_VENTO) simSifaoPendente = false;
                 simInicioEtapaTs = t;
                 simEtapaIdadeMin = 0;
             }
@@ -757,19 +658,16 @@ function calcularProjecaoTermica({
                 ? cicloVentoOnMin
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? cicloVentoOffMin : cicloExaustMin);
 
-            if (duracaoAtual > 0 || (simEtapaCiclo === CICLO_FANTASMA_EXAUST && simSifaoPendente)) break;
+            if (duracaoAtual > 0) break;
             simEtapaCiclo = simEtapaCiclo === CICLO_FANTASMA_VENTO
                 ? CICLO_FANTASIA_PAUSA
                 : (simEtapaCiclo === CICLO_FANTASIA_PAUSA ? CICLO_FANTASMA_EXAUST : CICLO_FANTASMA_VENTO);
             simEtapaIdadeMin = Math.max(0, (t - simInicioEtapaTs) / 60000);
         }
-        const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && (cicloExaustMin > 0 || simSifaoPendente);
+        const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && cicloExaustMin > 0;
         if (isFaeProgOn && simFaeStartTs < 0) simFaeStartTs = t;
-        const isSifaoExaustOn = isFaeProgOn && simSifaoPendente;
-        const isEvapExaustOn = false; // Pré-resfriamento evaporativo usa apenas vento interno e névoa fresca
-        let isEvapUmidOn = simEvapAtivo;
         const isExaustOn = isFaeProgOn;
-        if (isFaeProgOn && !simPrevExaustOn && !simArOn && !simEmJanelaSifao) {
+        if (isFaeProgOn && !simPrevExaustOn && !simArOn) {
             simFaeStartTs = t;
         }
         simPrevExaustOn = isFaeProgOn;
@@ -786,8 +684,7 @@ function calcularProjecaoTermica({
         // Dinâmica da umidade calibrada pelo histórico real do grow
         if (isExaustOn) {
             const diffH = Math.max(0, simHumInt - hExtSim);
-            const kHumEfetivo = isSifaoExaustOn ? Math.min(kHumExaust, 0.032) : kHumExaust;
-            const taxaQuedaUmid = Math.max(0.40, diffH * kHumEfetivo);
+            const taxaQuedaUmid = Math.max(0.40, diffH * kHumExaust);
             simHumInt = Math.max(70.0, simHumInt - taxaQuedaUmid * subDtMin);
         } else if (isUmidOn) {
             const fatorTopo = simHumInt > 96.5 ? Math.max(0.35, (100.2 - simHumInt) / 3.7) : 1.0;
@@ -800,9 +697,6 @@ function calcularProjecaoTermica({
         let motivoAr = null;
         let tIntPlot = null;
         if (tIntBase !== null) {
-            if (!simArOn && isSifaoExaustOn && tExtSim < tIntBase) {
-                tIntBase += (tExtSim - tIntBase) * (1 - Math.exp(-kSifaoMix * subDtMin));
-            }
             const elapsedMin = (t - maxTs) / 60000;
             const weightSlope = Math.max(0, 1 - (elapsedMin / 18));
             const dSlope = (slopePerMin > -0.04 && slopePerMin < 0.06) ? (slopePerMin * subDtMin) : 0;
@@ -814,7 +708,7 @@ function calcularProjecaoTermica({
 
             // Aplica assinatura suave aprendida de FAE puro (respeitando umidade simulada real)
             let faeOffset = 0;
-            if (simFaeStartTs > 0 && !simArOn && !isSifaoExaustOn && simHumInt >= 85) {
+            if (simFaeStartTs > 0 && !simArOn && simHumInt >= 85) {
                 const ageMin = (t - simFaeStartTs) / 60000;
                 if (ageMin >= 0 && ageMin <= FAE_LEN) {
                     const scaleHum = Math.max(0.25, Math.min(1.15, (90 - hExtSim) / Math.max(8, 90 - avgHeFaePast)));
@@ -838,16 +732,17 @@ function calcularProjecaoTermica({
                         const kCoolGrow = Math.min(0.14, Math.max(0.028, avgCoolRate / Math.max(1.2, (tMeta - tMetaOff) + 0.7)));
                         const expPull = gapMeta * (1 - Math.exp(-kCoolGrow * subDtMin));
                         const linearFloor = Math.min(avgCoolRate * subDtMin, gapMeta);
-                        const stepCool = Math.min(gapMeta, 0.55 * expPull + 0.45 * linearFloor) + (isSifaoExaustOn && tExtSim < tIntBase ? 0.015 * (tIntBase - tExtSim) : 0);
+                        const stepCool = Math.min(gapMeta, 0.55 * expPull + 0.45 * linearFloor);
                         tIntBase = tIntBase - stepCool;
                         tIntPlot = tIntBase;
                         if (emPrimeiroCicloAc && tIntPlot < minTempPrimeiroCiclo) minTempPrimeiroCiclo = tIntPlot;
-                        const tempRefDesligaSim = !isNaN(tExtSim) ? tExtSim : tIntPlot;
-                        motivoAr = (tempRefDesligaSim < tMetaOff)
-                            ? (tPosMetaMin > 0 ? `Pós-meta quarto (< ${tMetaOff.toFixed(1)}°C)` : `Meta quarto ${tMetaOff.toFixed(1)}°C atingida`)
-                            : `Resfriando quarto (desliga < ${tMetaOff.toFixed(1)}°C)`;
+                        const tempRefDesligaSim = arUsaInterno ? tIntPlot : (!isNaN(tExtSim) ? tExtSim : tIntPlot);
+                        const nomeRef = arUsaInterno ? 'estufa' : 'quarto';
+                        motivoAr = (tempRefDesligaSim <= tMetaOff)
+                            ? (tPosMetaMin > 0 ? `Pós-meta ${nomeRef} (≤ ${tMetaOff.toFixed(1)}°C)` : `Meta ${nomeRef} ${tMetaOff.toFixed(1)}°C atingida`)
+                            : `Resfriando ${nomeRef} (desliga ≤ ${tMetaOff.toFixed(1)}°C)`;
 
-                        if (tempRefDesligaSim < tMetaOff) {
+                        if (tempRefDesligaSim <= tMetaOff) {
                             if (!simArAbaixoMetaTs) simArAbaixoMetaTs = t;
                         } else {
                             simArAbaixoMetaTs = 0;
@@ -857,7 +752,6 @@ function calcularProjecaoTermica({
                     const passouCongela = tIntPlot <= tCongelaSim;
                     const passouPosMeta = (simArAbaixoMetaTs > 0) && (tPosMetaMin === 0 || ((t - simArAbaixoMetaTs) >= (tPosMetaMin * 60000)));
                     if (passouMaxRun || passouCongela || passouPosMeta) {
-                        simArFalhouCiclo = (passouMaxRun && !passouCongela && !passouPosMeta);
                         simArOn = false;
                         simArUltimoDesligTs = t;
                         simArAbaixoMetaTs = 0;
@@ -868,18 +762,13 @@ function calcularProjecaoTermica({
                         }
                     }
                 } else {
-                    if (simEvapAtivo) {
-                        const gapWet = Math.max(0, tIntBase - tWetSalaSim);
-                        const evapStep = Math.min(0.24, gapWet * 0.045) * subDtMin;
-                        tIntBase += dNaturalStep - evapStep;
-                    } else {
-                        tIntBase += dNaturalStep;
-                    }
+                    tIntBase += dNaturalStep;
                     tIntPlot = tIntBase + faeOffset;
-                    const tempRefAcLiga = !isNaN(tExtSim) ? tExtSim : tIntPlot;
-                    if (!simEvapAtivo && (t >= simDescansoPreventivoAteTs) && (t - simArUltimaPartidaTs >= Math.max(3, tIntervaloMinAr) * 60000) && (tempRefAcLiga >= tMeta) && (tIntPlot > tCongelaSim)) {
+                    const tempRefAcLiga = arUsaInterno ? tIntPlot : (!isNaN(tExtSim) ? tExtSim : tIntPlot);
+                    const descansoDesdeOffMs = Math.max(3, tIntervaloMinAr) * 60000;
+                    const descansoOk = simArUltimoDesligTs === 0 || (t - simArUltimoDesligTs >= descansoDesdeOffMs);
+                    if ((t >= simDescansoPreventivoAteTs) && descansoOk && (tempRefAcLiga >= tMeta) && (tIntPlot > tCongelaSim)) {
                         simArOn = true;
-                        simArFalhouCiclo = false;
                         simArInicioTs = t;
                         simArUltimaPartidaTs = t;
                         simArAbaixoMetaTs = 0;
@@ -900,8 +789,8 @@ function calcularProjecaoTermica({
             if (tIntPlot > maxTempIntPrev) maxTempIntPrev = tIntPlot;
         }
 
-        const motivoExaust = isExaustOn ? (isSifaoExaustOn ? 'Puxando Ar Frio (Pós-AC)' : 'FAE Programado') : null;
-        const motivoUmid = isUmidOn ? ((simAproveitandoFrio && !simGuardaUmidOk) ? 'Reidratando (Pós-Frio)' : (isEvapUmidOn ? 'Evaporação (Névoa Fria)' : (simHumInt < uAlvoSim ? 'Recuperando Alvo' : 'Brisa c/ Névoa'))) : null;
+        const motivoExaust = isExaustOn ? 'FAE Programado' : null;
+        const motivoUmid = isUmidOn ? (simHumInt < uAlvoSim ? 'Recuperando Alvo' : 'Brisa c/ Névoa') : null;
 
         accLuz = accLuz || isLuzOn;
         accUmid = accUmid || isUmidOn;
@@ -960,18 +849,18 @@ function calcularProjecaoTermica({
     let resumoSimTxt = null;
     if (maxTempIntPrev > -90) {
         if (arState === 1) {
-            resumoSimTxt = `🔮 Próx. 10h: AC Manual ON • Mín prev ~${minTempPrimeiroCiclo.toFixed(1)}°C`;
+            resumoSimTxt = `Próx. 10h: AC manual ON · mín ~${minTempPrimeiroCiclo.toFixed(1)}°C`;
         } else if (arState === 2) {
-            resumoSimTxt = `🔮 Próx. 10h: T.Int máx ~${maxTempIntPrev.toFixed(1)}°C (AC Manual OFF)`;
+            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C (AC manual OFF)`;
         } else if (!cfgProj) {
-            resumoSimTxt = `🔮 Próx. 10h: T.Int máx ~${maxTempIntPrev.toFixed(1)}°C`;
+            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C`;
         } else if (lastArOn) {
-            resumoSimTxt = `🔮 Próx. 10h: AC gelando até ~${minTempPrimeiroCiclo.toFixed(1)}°C • Máx ~${maxTempIntPrev.toFixed(1)}°C`;
+            resumoSimTxt = `Próx. 10h: AC ativo até ~${minTempPrimeiroCiclo.toFixed(1)}°C · máx ~${maxTempIntPrev.toFixed(1)}°C`;
         } else if (primeiroAcTrigger) {
             const horaAc = new Date(primeiroAcTrigger).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            resumoSimTxt = `🔮 Próx. 10h: Máx ~${maxTempIntPrev.toFixed(1)}°C • ❄️ AC arma ~${horaAc} (gela até ~${minTempPrimeiroCiclo.toFixed(1)}°C, ${qtdCiclosAcPrev}x)`;
+            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · AC previsto ~${horaAc} (${qtdCiclosAcPrev}x)`;
         } else {
-            resumoSimTxt = `🔮 Próx. 10h: T.Int máx ~${maxTempIntPrev.toFixed(1)}°C • ✅ Sem disparo de AC previsto`;
+            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · sem AC previsto`;
         }
         atualizarRadarClimaUI({ texto: resumoSimTxt });
     }

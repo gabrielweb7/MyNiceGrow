@@ -1,5 +1,5 @@
 // ========================================================
-// MOTOR DE GRÁFICOS (CHART.JS, ZOOM, INSPETOR E SWIMLANES)
+// MOTOR DE GRÁFICOS (CHART.JS, PALETA SEMÂNTICA, ZOOM & INSPETOR)
 // ========================================================
 let zoomAtivo3h = true;
 let zoomAtivoFuturo = false;
@@ -7,8 +7,6 @@ let zoomManualUsuario = false;
 
 function aplicarZoom3Horas() {
     if (!chartUmid || !chartTemp || !chartReles) return;
-    
-    // Pega o timestamp do momento presente real (último dado medido pelo ESP32)
     let tsAgora = window.tsUltimoDadoReal;
     if (!tsAgora) {
         const ds = chartTemp.data.datasets;
@@ -23,8 +21,6 @@ function aplicarZoom3Horas() {
     }
     if (!tsAgora) tsAgora = Date.now();
 
-    // Centraliza o momento presente ("Agora") no meio exato do gráfico:
-    // 3h de histórico real à esquerda e 3h de previsão futura à direita
     const janelaMs = 3 * 3600 * 1000;
     const minTs = tsAgora - janelaMs;
     const maxTs = tsAgora + janelaMs;
@@ -33,9 +29,7 @@ function aplicarZoom3Horas() {
         if (c) {
             c.options.scales.x.min = minTs;
             c.options.scales.x.max = maxTs;
-            if (typeof c.zoomScale === 'function') {
-                c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
-            }
+            if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
             c.update('none');
         }
     });
@@ -54,9 +48,7 @@ function aplicarZoomRestoDoDia() {
         if (c) {
             c.options.scales.x.min = minTs;
             c.options.scales.x.max = maxTs;
-            if (typeof c.zoomScale === 'function') {
-                c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
-            }
+            if (typeof c.zoomScale === 'function') c.zoomScale('x', { min: minTs, max: maxTs }, 'none');
             c.update('none');
         }
     });
@@ -91,87 +83,83 @@ function toggleZoomRange() {
 }
 
 function atualizarTextoBtnZoom() {
-    const btn = document.getElementById('btnResetZoom');
+    const btn3h = document.getElementById('btnRange3h');
     const btnFut = document.getElementById('btnZoomFuturo');
-    if (btnFut) {
-        btnFut.className = zoomAtivoFuturo
-            ? "px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs sm:text-[10px] font-bold bg-cyan-600 hover:bg-cyan-500 border border-cyan-400 rounded-lg sm:rounded text-white transition-all shadow-sm active:scale-95"
-            : "px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs sm:text-[10px] font-bold bg-cyan-950/60 hover:bg-cyan-900/70 border border-cyan-500/40 rounded-lg sm:rounded text-cyan-300 transition-all shadow-sm active:scale-95";
-    }
-    if (!btn) return;
-    btn.classList.remove('hidden');
-    if (zoomAtivo3h) {
-        btn.innerHTML = (limitAtual === 10080 ? '🔍 Ver 7 Dias' : '🔍 Ver 24 Horas');
-        btn.className = "px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs sm:text-[10px] font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg sm:rounded text-emerald-400 transition-all shadow-sm active:scale-95";
-    } else {
-        btn.innerHTML = '🔍 Focar no Meio (Agora)';
-        btn.className = "px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs sm:text-[10px] font-bold bg-emerald-700 hover:bg-emerald-600 border border-emerald-500 rounded-lg sm:rounded text-white transition-all shadow-sm active:scale-95";
-    }
+    const btnFull = document.getElementById('btnResetZoom');
+    const btn7d = document.getElementById('btnRange7d');
+
+    if (btn3h) btn3h.classList.toggle('active', limitAtual === 1440 && zoomAtivo3h);
+    if (btnFut) btnFut.classList.toggle('active', zoomAtivoFuturo);
+    if (btnFull) btnFull.classList.toggle('active', limitAtual === 1440 && !zoomAtivo3h && !zoomAtivoFuturo);
+    if (btn7d) btn7d.classList.toggle('active', limitAtual === 10080);
 }
 
-// MOTOR METEOROLÓGICO OPEN-METEO (Tiradentes, Campo Grande - MS) com cache de 30min
+// MOTOR METEOROLÓGICO OPEN-METEO (Campo Grande - MS) com cache de 30min
 const METEO_CACHE_KEY = 'grow_meteo_cache_v1';
-const METEO_COORDS = { lat: -20.478, lon: -54.582, nome: 'Campo Grande - MS' };
+const METEO_COORDS = { lat: -20.478, lon: -54.582, nome: 'Campo Grande' };
 window.climaLocalData = null;
 
-
 function calcularTempoReles(data) {
-    const elLuz = document.getElementById('tempoLuz');
-    const elUmid = document.getElementById('tempoUmid');
-    const elVento = document.getElementById('tempoVento');
-    const elExaust = document.getElementById('tempoExaust');
-    const elAr = document.getElementById('tempoAr');
-    const elVentoExt = document.getElementById('tempoVentoExt');
+    const ids = [
+        ['rele_luz', 'tempoLuz', 'ciclosLuz'],
+        ['rele_umid', 'tempoUmid', 'ciclosUmid'],
+        ['rele_vento', 'tempoVento', 'ciclosVento'],
+        ['rele_exaust', 'tempoExaust', 'ciclosExaust'],
+        ['rele_ar', 'tempoAr', 'ciclosAr']
+    ];
     const elContainer = document.getElementById('containerFiltroReles');
+    const avisoCobertura = document.getElementById('avisoCoberturaReles');
 
-    // No filtro de 7 dias, não mostra quantidade de horas (conforme solicitado)
     if (limitAtual === 10080) {
-        const aviso = document.getElementById('avisoCoberturaReles');
-        if (aviso) aviso.hidden = true;
-        if (elLuz) elLuz.textContent = '';
-        if (elUmid) elUmid.textContent = '';
-        if (elVento) elVento.textContent = '';
-        if (elExaust) elExaust.textContent = '';
-        if (elAr) elAr.textContent = '';
-        if (elVentoExt) elVentoExt.textContent = '';
+        if (avisoCobertura) avisoCobertura.hidden = true;
+        ids.forEach(([, tId, cId]) => {
+            const elT = document.getElementById(tId);
+            const elC = document.getElementById(cId);
+            if (elT) elT.textContent = '';
+            if (elC) elC.textContent = '';
+        });
         if (elContainer) elContainer.classList.add('hidden');
         return;
     }
 
     if (elContainer) elContainer.classList.remove('hidden');
-
     if (!data || data.length === 0) return;
 
     const resumo = resumirTelemetria(data);
-    const avisoCobertura = document.getElementById('avisoCoberturaReles');
     if (avisoCobertura) {
         avisoCobertura.hidden = !resumo.incompleto;
         avisoCobertura.textContent = resumo.incompleto
-            ? `Histórico parcial · ${Math.round(resumo.cobertura / 60)} min cobertos` : '';
+            ? `Parcial · ${Math.round(resumo.cobertura / 60)} min cobertos` : '';
     }
-    const { rele_luz: segLuz, rele_umid: segUmid, rele_vento: segVento,
-        rele_exaust: segExaust, rele_ar: segAr, rele_vento_ext: segVentoExt } = resumo.segundos;
     if (elContainer) {
         elContainer.title = resumo.incompleto
             ? `Estimativa com lacunas. Cobertura observada: ${Math.round(resumo.cobertura / 60)} min.`
-            : 'Estimativa entre amostras, com limite de 90 segundos por intervalo.';
+            : 'Estimativa entre amostras (limite de 90 s por intervalo).';
     }
 
     const formatarTempo = (seg) => {
-        if (seg <= 0) return '<span class="text-slate-400 font-bold">0 min</span>';
-        let m = Math.round(seg / 60);
-        let h = Math.floor(m / 60);
-        let mRest = m % 60;
-        let txt = (h > 0) ? `${h}h ${mRest.toString().padStart(2, '0')}m` : `${mRest} min`;
-        return `<span class="text-white font-black">${txt}</span>`;
+        if (seg <= 0) return '0 min';
+        const m = Math.round(seg / 60);
+        const h = Math.floor(m / 60);
+        const mRest = m % 60;
+        return h > 0 ? `${h}h ${String(mRest).padStart(2, '0')}m` : `${mRest} min`;
     };
 
-    if (elLuz) elLuz.innerHTML = formatarTempo(segLuz);
-    if (elUmid) elUmid.innerHTML = formatarTempo(segUmid);
-    if (elVento) elVento.innerHTML = formatarTempo(segVento);
-    if (elExaust) elExaust.innerHTML = formatarTempo(segExaust);
-    if (elAr) elAr.innerHTML = formatarTempo(segAr);
-    if (elVentoExt) elVentoExt.innerHTML = formatarTempo(segVentoExt);
+    ids.forEach(([campo, tId, cId]) => {
+        const elT = document.getElementById(tId);
+        const elC = document.getElementById(cId);
+        const seg = resumo.segundos[campo] || 0;
+        const cnt = (resumo.ciclos && resumo.ciclos[campo]) || 0;
+        if (elT) elT.textContent = formatarTempo(seg);
+        if (elC) {
+            if (cnt > 0 && campo === 'rele_ar') {
+                const med = Math.round((seg / cnt) / 60);
+                elC.textContent = `${cnt}x · méd. ${med}m`;
+            } else {
+                elC.textContent = cnt > 0 ? `${cnt}x` : '—';
+            }
+        }
+    });
 }
 
 function toggleDatasetReles(index, elId) {
@@ -179,19 +167,8 @@ function toggleDatasetReles(index, elId) {
     const isVisible = chartReles.isDatasetVisible(index);
     chartReles.setDatasetVisibility(index, !isVisible);
     chartReles.update();
-
     const el = document.getElementById(elId);
-    if (el) {
-        if (isVisible) {
-            // Ficou invisível
-            el.classList.add('opacity-30', 'grayscale', 'bg-slate-950/40', 'border-slate-800');
-            el.classList.remove('bg-slate-800/60', 'hover:bg-slate-700/60', 'border-slate-700/40');
-        } else {
-            // Ficou visível
-            el.classList.remove('opacity-30', 'grayscale', 'bg-slate-950/40', 'border-slate-800');
-            el.classList.add('bg-slate-800/60', 'hover:bg-slate-700/60', 'border-slate-700/40');
-        }
-    }
+    if (el) el.classList.toggle('lane-card-off', isVisible);
 }
 
 let isSyncingZoom = false;
@@ -221,9 +198,8 @@ function syncZoom(sourceChart) {
         try {
             [chartUmid, chartTemp, chartReles].forEach(c => {
                 if (c && c !== source) {
-                    if (typeof c.zoomScale === 'function') {
-                        c.zoomScale('x', { min, max }, 'none');
-                    } else {
+                    if (typeof c.zoomScale === 'function') c.zoomScale('x', { min, max }, 'none');
+                    else {
                         c.options.scales.x.min = min;
                         c.options.scales.x.max = max;
                         c.update('none');
@@ -244,16 +220,16 @@ const crosshairPlugin = {
             ? chart.getActiveElements()
             : chart.tooltip?._active;
         if (activeEls && activeEls.length) {
-            let x = activeEls[0].element.x;
-            let yAxis = chart.scales[Object.keys(chart.scales).find(k => k !== 'x')];
+            const x = activeEls[0].element.x;
+            const yAxis = chart.scales[Object.keys(chart.scales).find(k => k !== 'x')];
             if (!yAxis) return;
-            let ctx = chart.ctx;
+            const ctx = chart.ctx;
             ctx.save();
             ctx.beginPath();
             ctx.moveTo(x, yAxis.top);
             ctx.lineTo(x, yAxis.bottom);
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = 'rgba(0, 255, 170, 0.5)'; // Verde Neon
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
             ctx.setLineDash([4, 4]);
             ctx.stroke();
             ctx.restore();
@@ -261,35 +237,62 @@ const crosshairPlugin = {
     }
 };
 
+// Sombra discreta separando o passado real da área de previsão futura
 const agoraLinePlugin = {
     id: 'agoraLine',
+    beforeDatasetsDraw: chart => {
+        if (!window.tsUltimoDadoReal) return;
+        const xAxis = chart.scales.x;
+        const yAxis = chart.scales[Object.keys(chart.scales).find(k => k !== 'x')];
+        if (!xAxis || !yAxis) return;
+        const xPos = xAxis.getPixelForValue(window.tsUltimoDadoReal);
+        if (xPos >= xAxis.right) return;
+        const leftShade = Math.max(xAxis.left, xPos);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.38)';
+        ctx.fillRect(leftShade, yAxis.top, xAxis.right - leftShade, yAxis.bottom - yAxis.top);
+        ctx.restore();
+    },
     afterDraw: chart => {
         if (!window.tsUltimoDadoReal) return;
         const xAxis = chart.scales.x;
         const yAxis = chart.scales[Object.keys(chart.scales).find(k => k !== 'x')];
         if (!xAxis || !yAxis) return;
-        
         const xPos = xAxis.getPixelForValue(window.tsUltimoDadoReal);
         if (xPos < xAxis.left || xPos > xAxis.right) return;
-        
         const ctx = chart.ctx;
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(xPos, yAxis.top);
         ctx.lineTo(xPos, yAxis.bottom);
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)'; // Verde Esmeralda Neon
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
         ctx.setLineDash([4, 3]);
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.9)';
+        ctx.fillStyle = '#6ee7b7';
         ctx.font = 'bold 9px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText('AGORA 📍', xPos, yAxis.top + 2);
+        ctx.fillText('AGORA', xPos, yAxis.top + 3);
         ctx.restore();
     }
 };
+
+function encontrarIndicePorTimestamp(datasetData, targetX) {
+    if (!Array.isArray(datasetData) || !datasetData.length || targetX == null) return -1;
+    let lo = 0, hi = datasetData.length - 1;
+    while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (datasetData[mid].x < targetX) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo > 0 && Math.abs(datasetData[lo - 1].x - targetX) < Math.abs(datasetData[lo].x - targetX)) {
+        return lo - 1;
+    }
+    return lo;
+}
 
 let hoverRaf = null;
 let lastHoverIdx = -1;
@@ -311,13 +314,12 @@ function atualizarInspetorGrafico(dataIndex) {
     const ptHiPrev = dsUmid[2]?.data?.[dataIndex];
     const ptHePrev = dsUmid[3]?.data?.[dataIndex];
     const ptLuz = dsReles[0]?.data?.[dataIndex];
-    const ptAr  = dsReles[4]?.data?.[dataIndex];
+    const ptAr = dsReles[4]?.data?.[dataIndex];
 
     const ts = ptTi?.x || ptTe?.x || ptTp?.x || ptTePrev?.x || ptHi?.x || ptLuz?.x;
     if (!ts) return;
 
-    const d = new Date(ts);
-    const horaStr = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const horaStr = new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const isGhost = !!(ptLuz?.ghost || ptAr?.ghost || (ptTi?.y == null && (ptTp?.y != null || ptTePrev?.y != null)));
 
     const elHora = document.getElementById('inspHora');
@@ -328,75 +330,46 @@ function atualizarInspetorGrafico(dataIndex) {
     const elHe = document.getElementById('inspHumExt');
     const elReles = document.getElementById('inspReles');
 
-    if (elHora) elHora.textContent = (isGhost ? '🔮 ' : '📍 ') + horaStr;
+    if (elHora) elHora.textContent = horaStr;
     if (elGhost) elGhost.classList.toggle('hidden', !isGhost);
 
     if (elTi) {
-        if (ptTi?.y != null) {
-            elTi.textContent = Number(ptTi.y).toFixed(1) + '°';
-            elTi.className = 'text-[#00ffaa]';
-        } else if (ptTp?.y != null) {
-            elTi.textContent = '~' + Number(ptTp.y).toFixed(1) + '°';
-            elTi.className = 'text-cyan-300';
-        } else {
-            elTi.textContent = '--';
-            elTi.className = 'text-slate-500';
-        }
+        if (ptTi?.y != null) { elTi.textContent = Number(ptTi.y).toFixed(1) + '°'; elTi.className = 'text-orange-400'; }
+        else if (ptTp?.y != null) { elTi.textContent = '~' + Number(ptTp.y).toFixed(1) + '°'; elTi.className = 'text-orange-300/80'; }
+        else { elTi.textContent = '--'; elTi.className = 'text-slate-500'; }
     }
     if (elTe) {
-        if (ptTe?.y != null) {
-            elTe.textContent = Number(ptTe.y).toFixed(1) + '°';
-            elTe.className = 'text-[#ff4d6d]';
-        } else if (ptTePrev?.y != null) {
-            elTe.textContent = '~' + Number(ptTePrev.y).toFixed(1) + '°';
-            elTe.className = 'text-rose-300/80';
-        } else {
-            elTe.textContent = '--';
-            elTe.className = 'text-slate-500';
-        }
+        if (ptTe?.y != null) { elTe.textContent = Number(ptTe.y).toFixed(1) + '°'; elTe.className = 'text-rose-300'; }
+        else if (ptTePrev?.y != null) { elTe.textContent = '~' + Number(ptTePrev.y).toFixed(1) + '°'; elTe.className = 'text-rose-300/70'; }
+        else { elTe.textContent = '--'; elTe.className = 'text-slate-500'; }
     }
     if (elHi) {
-        if (ptHi?.y != null) {
-            elHi.textContent = Number(ptHi.y).toFixed(0) + '%';
-            elHi.className = 'text-[#00c8ff]';
-        } else if (ptHiPrev?.y != null) {
-            elHi.textContent = '~' + Number(ptHiPrev.y).toFixed(0) + '%';
-            elHi.className = 'text-cyan-300/80';
-        } else {
-            elHi.textContent = '--';
-            elHi.className = 'text-slate-500';
-        }
+        if (ptHi?.y != null) { elHi.textContent = Number(ptHi.y).toFixed(0) + '%'; elHi.className = 'text-sky-400'; }
+        else if (ptHiPrev?.y != null) { elHi.textContent = '~' + Number(ptHiPrev.y).toFixed(0) + '%'; elHi.className = 'text-sky-300/75'; }
+        else { elHi.textContent = '--'; elHi.className = 'text-slate-500'; }
     }
     if (elHe) {
-        if (ptHe?.y != null) {
-            elHe.textContent = Number(ptHe.y).toFixed(0) + '%';
-            elHe.className = 'text-[#c084fc]';
-        } else if (ptHePrev?.y != null) {
-            elHe.textContent = '~' + Number(ptHePrev.y).toFixed(0) + '%';
-            elHe.className = 'text-purple-300/80';
-        } else {
-            elHe.textContent = '--';
-            elHe.className = 'text-slate-500';
-        }
+        if (ptHe?.y != null) { elHe.textContent = Number(ptHe.y).toFixed(0) + '%'; elHe.className = 'text-slate-300'; }
+        else if (ptHePrev?.y != null) { elHe.textContent = '~' + Number(ptHePrev.y).toFixed(0) + '%'; elHe.className = 'text-slate-400'; }
+        else { elHe.textContent = '--'; elHe.className = 'text-slate-500'; }
     }
 
     if (elReles) {
         const relesMeta = [
-            { ico: '💡', pt: dsReles[0]?.data?.[dataIndex], onCls: 'bg-amber-500/20 text-amber-300 border-amber-400/40' },
-            { ico: '💨', pt: dsReles[1]?.data?.[dataIndex], onCls: 'bg-sky-500/20 text-sky-300 border-sky-400/40' },
-            { ico: '🌀', pt: dsReles[2]?.data?.[dataIndex], onCls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' },
-            { ico: '🌬️', pt: dsReles[3]?.data?.[dataIndex], onCls: 'bg-orange-500/20 text-orange-300 border-orange-400/40' },
-            { ico: '❄️', pt: dsReles[4]?.data?.[dataIndex], onCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40' }
+            { nome: 'Luz', pt: dsReles[0]?.data?.[dataIndex], onCls: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/40' },
+            { nome: 'Umid', pt: dsReles[1]?.data?.[dataIndex], onCls: 'bg-sky-500/20 text-sky-200 border-sky-400/40' },
+            { nome: 'Vento', pt: dsReles[2]?.data?.[dataIndex], onCls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' },
+            { nome: 'Exaust', pt: dsReles[3]?.data?.[dataIndex], onCls: 'bg-violet-500/20 text-violet-200 border-violet-400/40' },
+            { nome: 'AC', pt: dsReles[4]?.data?.[dataIndex], onCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40' }
         ];
         elReles.innerHTML = relesMeta.map(r => {
             const on = !!(r.pt && r.pt.y !== null && Array.isArray(r.pt.y));
             const g = !!(r.pt && r.pt.ghost);
             const cls = on ? r.onCls : 'bg-slate-800/70 text-slate-500 border-slate-700/50';
             const txt = on ? (g ? 'Prev' : 'ON') : 'OFF';
-            return `<span class="px-1.5 py-0.5 rounded border ${cls}">${r.ico}${txt}</span>`;
+            return `<span class="px-1.5 py-0.5 rounded border ${cls}">${r.nome} ${txt}</span>`;
         }).join('');
     }
-
     bar.classList.remove('hidden');
 }
 
@@ -418,40 +391,41 @@ function fecharInspetorGrafico() {
 function baseOptions(yScale) {
     const touchMode = isTouchDevice();
     return {
-        responsive: true, maintainAspectRatio: false, animation: false,
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-        normalized: true, // Pula busca e ordenação interna no Chart.js (ganho massivo de FPS)
+        normalized: true,
         interaction: { mode: 'index', intersect: false },
         onHover: (e, elements, chart) => {
-            // Durante o pan, o Chart.js já redesenha o gráfico arrastado.
-            // Evita disparar mais dois renders cruzados para cada movimento.
             if (chartPanning) return;
             if (elements.length > 0) {
-                const dataIndex = elements[0].index;
-                if (dataIndex === lastHoverIdx) return; // Evita repintar se o ponteiro ainda está no mesmo minuto
-                
+                const el0 = elements[0];
+                const srcPt = chart.data.datasets[el0.datasetIndex]?.data?.[el0.index];
+                const targetX = srcPt ? srcPt.x : null;
+                const dataIndex = el0.index;
+                if (dataIndex === lastHoverIdx) return;
+
                 const now = Date.now();
-                if (now - (window.lastHoverTime || 0) < 40) return; // Limite ~25 FPS no drag para eliminar lag mobile
+                if (now - (window.lastHoverTime || 0) < 40) return;
                 window.lastHoverTime = now;
-                
+
                 lastHoverIdx = dataIndex;
                 if (hoverRaf) cancelAnimationFrame(hoverRaf);
                 hoverRaf = requestAnimationFrame(() => {
                     if (touchMode) atualizarInspetorGrafico(dataIndex);
                     [chartUmid, chartTemp, chartReles].forEach(c => {
                         if (c && c !== chart) {
-                            // Séries históricas e projetadas podem ter comprimentos diferentes.
                             const activeElements = c.data.datasets.flatMap((dataset, i) => {
-                                const point = dataset.data && dataset.data[dataIndex];
-                                const element = c.getDatasetMeta(i).data[dataIndex];
+                                const idx = encontrarIndicePorTimestamp(dataset.data, targetX);
+                                const point = idx >= 0 ? dataset.data[idx] : null;
+                                const element = idx >= 0 ? c.getDatasetMeta(i).data[idx] : null;
                                 return point && point.y != null && element
-                                    ? [{ datasetIndex: i, index: dataIndex }] : [];
+                                    ? [{ datasetIndex: i, index: idx }] : [];
                             });
                             c.setActiveElements(activeElements);
-                            if (!touchMode && c.tooltip) {
-                                c.tooltip.setActiveElements(activeElements, e);
-                            }
-                            c.render(); // render() é muito mais leve que update('none')
+                            if (!touchMode && c.tooltip) c.tooltip.setActiveElements(activeElements, e);
+                            c.render();
                         }
                     });
                 });
@@ -472,81 +446,71 @@ function baseOptions(yScale) {
         },
         plugins: {
             legend: { display: false },
-            decimation: { enabled: true, algorithm: 'lttb' },
-            tooltip: { 
+            tooltip: {
                 enabled: !touchMode,
                 filter: (item) => item.parsed && item.parsed.y !== null,
-                backgroundColor: 'rgba(15, 23, 42, 0.95)', 
-                borderColor: '#334155', 
-                borderWidth: 1, 
-                titleColor: '#00ffaa', 
+                backgroundColor: 'rgba(14, 22, 38, 0.96)',
+                borderColor: 'rgba(148, 163, 184, 0.28)',
+                borderWidth: 1,
+                titleColor: '#6ee7b7',
                 titleFont: { size: 11, weight: 'bold', family: 'monospace' },
-                bodyColor: '#e2e8f0', 
-                bodyFont: { size: 10 },
-                padding: 6,
+                bodyColor: '#e2e8f0',
+                bodyFont: { size: 11 },
+                padding: 8,
                 boxWidth: 8,
                 boxHeight: 8,
                 boxPadding: 4,
                 usePointStyle: true
             },
             zoom: {
-                limits: {
-                    x: { minRange: 15 * 60000 } // Limita zoom in a 15 minutos (evita ver as quebras de passo do chartjs)
-                },
+                limits: { x: { minRange: 15 * 60000 } },
                 pan: {
                     enabled: true,
                     mode: 'x',
                     threshold: 10,
                     onPanStart: () => { chartPanning = true; },
-                    onPan: ({chart}) => syncZoom(chart),
-                    onPanComplete: ({chart}) => {
-                        chartPanning = false;
-                        syncZoom(chart);
-                    }
+                    onPan: ({ chart }) => syncZoom(chart),
+                    onPanComplete: ({ chart }) => { chartPanning = false; syncZoom(chart); }
                 },
-                zoom: { wheel: { enabled: true, speed: 0.1 }, pinch: { enabled: true }, mode: 'x', onZoom: ({chart}) => syncZoom(chart) }
+                zoom: {
+                    wheel: { enabled: true, speed: 0.1 },
+                    pinch: { enabled: true },
+                    mode: 'x',
+                    onZoom: ({ chart }) => syncZoom(chart)
+                }
             }
         },
         scales: {
             x: {
-                type: 'time', 
+                type: 'time',
                 time: { tooltipFormat: 'dd/MM HH:mm', displayFormats: { hour: 'HH:mm', minute: 'HH:mm', day: 'dd/MM' } },
                 afterBuildTicks: (scale) => {
                     const min = scale.min;
                     const max = scale.max;
                     const rangeMs = max - min;
-                    let stepMs = 5 * 60000; // default 5m
-                    
-                    if (rangeMs > 5 * 24 * 3600 * 1000) stepMs = 24 * 3600 * 1000; // > 5 dias = 24h
-                    else if (rangeMs > 2 * 24 * 3600 * 1000) stepMs = 12 * 3600 * 1000; // > 2 dias = 12h
-                    else if (rangeMs > 12 * 3600 * 1000) stepMs = 2 * 3600 * 1000; // > 12h = 2h
-                    else if (rangeMs > 6 * 3600 * 1000) stepMs = 60 * 60000; // > 6h = 1h
-                    else if (rangeMs > 2 * 3600 * 1000) stepMs = 15 * 60000; // > 2h = 15m
-                    else if (rangeMs > 3600 * 1000) stepMs = 10 * 60000; // > 1h = 10m
-                    
-                    // Ajusta o primeiro tick para múltiplo exato do stepMs (alinhado a hora inteira/zero)
-                    // A divisão usando o timezone offset garante alinhamento com a hora local
+                    let stepMs = 5 * 60000;
+                    if (rangeMs > 5 * 24 * 3600 * 1000) stepMs = 24 * 3600 * 1000;
+                    else if (rangeMs > 2 * 24 * 3600 * 1000) stepMs = 12 * 3600 * 1000;
+                    else if (rangeMs > 12 * 3600 * 1000) stepMs = 2 * 3600 * 1000;
+                    else if (rangeMs > 6 * 3600 * 1000) stepMs = 60 * 60000;
+                    else if (rangeMs > 2 * 3600 * 1000) stepMs = 15 * 60000;
+                    else if (rangeMs > 3600 * 1000) stepMs = 10 * 60000;
+
                     const tzOffsetMs = new Date().getTimezoneOffset() * 60000;
                     const minAdjusted = min - tzOffsetMs;
-                    let firstTick = Math.ceil(minAdjusted / stepMs) * stepMs + tzOffsetMs;
-                    
+                    const firstTick = Math.ceil(minAdjusted / stepMs) * stepMs + tzOffsetMs;
                     const newTicks = [];
-                    for (let t = firstTick; t <= max; t += stepMs) {
-                        newTicks.push({ value: t });
-                    }
+                    for (let t = firstTick; t <= max; t += stepMs) newTicks.push({ value: t });
                     scale.ticks = newTicks;
                 },
-                grid: { color: 'rgba(255,255,255,0.04)' }, 
-                ticks: { 
+                grid: { color: 'rgba(148, 163, 184, 0.06)' },
+                ticks: {
                     color: (ctx) => {
-                        if (ctx.tick && ctx.tick.value) {
-                            const d = new Date(ctx.tick.value);
-                            if (d.getMinutes() === 0) return '#00ffaa';
-                        }
-                        return '#475569';
+                        if (ctx.tick && ctx.tick.value && new Date(ctx.tick.value).getMinutes() === 0) return '#cbd5e1';
+                        return '#64748b';
                     },
-                    maxTicksLimit: (window.innerWidth < 480) ? 6 : 12, 
-                    font: { size: 10 } 
+                    maxTicksLimit: (window.innerWidth < 480) ? 6 : 12,
+                    font: { size: 10 }
                 }
             },
             y: yScale
@@ -555,31 +519,37 @@ function baseOptions(yScale) {
 }
 
 function initCharts() {
-    let umidOpts = baseOptions({
-        suggestedMin: 55,
-        max: 103,
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        ticks: { color: '#00c8ff', font: { size: 10 }, callback: v => Math.round(v) + '%' }
+    const umidOpts = baseOptions({
+        suggestedMin: 60,
+        max: 101,
+        grid: { color: 'rgba(148, 163, 184, 0.06)' },
+        ticks: {
+            color: '#7dd3fc',
+            font: { size: 10 },
+            callback: v => (v <= 100 ? Math.round(v) + '%' : '')
+        }
     });
     umidOpts.plugins.tooltip.callbacks = {
         label: ctx => ` ${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(1)}%`
     };
     chartUmid = new Chart(document.getElementById('canvasUmid').getContext('2d'), {
         type: 'line',
-        data: { datasets: [
-            { label: 'Umid Int (%)', data: [], borderColor: '#00c8ff', backgroundColor: 'rgba(0,200,255,0.07)', borderWidth: 2.5, pointRadius: 0, tension: 0.28, fill: true },
-            { label: 'Umid Ext (%)', data: [], borderColor: '#c084fc', backgroundColor: 'rgba(192,132,252,0.05)', borderWidth: 2, pointRadius: 0, tension: 0.28, fill: false },
-            { label: 'Previsão Umid Int (%)', data: [], borderColor: 'rgba(0, 200, 255, 0.80)', backgroundColor: 'transparent', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.35, fill: false },
-            { label: 'Previsão Umid Ext (%)', data: [], borderColor: 'rgba(192, 132, 252, 0.45)', backgroundColor: 'transparent', borderDash: [3, 4], borderWidth: 1.5, pointRadius: 0, tension: 0.38, fill: false }
-        ]},
+        data: {
+            datasets: [
+                { label: 'Estufa (%)', data: [], borderColor: '#38bdf8', backgroundColor: 'rgba(56,189,248,0.09)', borderWidth: 2.25, pointRadius: 0, tension: 0.28, fill: true },
+                { label: 'Sala (%)', data: [], borderColor: '#94a3b8', backgroundColor: 'transparent', borderWidth: 1.5, pointRadius: 0, tension: 0.28, fill: false },
+                { label: 'Prev. Estufa (%)', data: [], borderColor: 'rgba(56,189,248,0.65)', backgroundColor: 'transparent', borderDash: [5, 4], borderWidth: 1.75, pointRadius: 0, tension: 0.35, fill: false },
+                { label: 'Prev. Sala (%)', data: [], borderColor: 'rgba(148,163,184,0.45)', backgroundColor: 'transparent', borderDash: [3, 4], borderWidth: 1.25, pointRadius: 0, tension: 0.38, fill: false }
+            ]
+        },
         options: umidOpts,
         plugins: [crosshairPlugin, agoraLinePlugin]
     });
 
-    let tempOpts = baseOptions({
-        grid: { color: 'rgba(255,255,255,0.04)' },
+    const tempOpts = baseOptions({
+        grid: { color: 'rgba(148, 163, 184, 0.06)' },
         ticks: {
-            color: '#00ffaa',
+            color: '#fdba74',
             font: { size: 10 },
             callback: v => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) + '°C' : v.toFixed(1) + '°C')
         }
@@ -589,41 +559,33 @@ function initCharts() {
     };
     chartTemp = new Chart(document.getElementById('canvasTemp').getContext('2d'), {
         type: 'line',
-        data: { datasets: [
-            { label: 'Temp Int (°C)', data: [], borderColor: '#00ffaa', backgroundColor: 'rgba(0,255,170,0.07)', borderWidth: 2.5, pointRadius: 0, tension: 0.28, fill: true },
-            { label: 'Temp Ext (°C)', data: [], borderColor: '#ff4d6d', backgroundColor: 'rgba(255,77,109,0.05)', borderWidth: 2.5, pointRadius: 0, tension: 0.38, fill: false },
-            { label: 'Previsão Temp Int (°C)', data: [], borderColor: 'rgba(0, 229, 255, 0.85)', backgroundColor: 'transparent', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.40, fill: false },
-            { label: 'Previsão Temp Ext (°C)', data: [], borderColor: 'rgba(255, 77, 109, 0.48)', backgroundColor: 'transparent', borderDash: [3, 4], borderWidth: 1.5, pointRadius: 0, tension: 0.42, fill: false }
-        ]},
+        data: {
+            datasets: [
+                { label: 'Estufa (°C)', data: [], borderColor: '#f97316', backgroundColor: 'rgba(249,115,22,0.09)', borderWidth: 2.25, pointRadius: 0, tension: 0.28, fill: true },
+                { label: 'Sala (°C)', data: [], borderColor: '#fb7185', backgroundColor: 'transparent', borderWidth: 1.75, pointRadius: 0, tension: 0.35, fill: false },
+                { label: 'Prev. Estufa (°C)', data: [], borderColor: 'rgba(249,115,22,0.68)', backgroundColor: 'transparent', borderDash: [5, 4], borderWidth: 1.75, pointRadius: 0, tension: 0.4, fill: false },
+                { label: 'Prev. Sala (°C)', data: [], borderColor: 'rgba(251,113,133,0.48)', backgroundColor: 'transparent', borderDash: [3, 4], borderWidth: 1.25, pointRadius: 0, tension: 0.42, fill: false }
+            ]
+        },
         options: tempOpts,
         plugins: [crosshairPlugin, agoraLinePlugin]
     });
 
-    let relesOpts = baseOptions({
+    const relesOpts = baseOptions({
         min: -0.6,
         max: 4.6,
-        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+        grid: { color: 'rgba(148, 163, 184, 0.05)' },
         ticks: {
             stepSize: 1,
             autoSkip: false,
             color: (c) => {
-                const colors = ['#ff6400', '#00ffaa', '#00c8ff', '#ffdc00', '#00e5ff'];
+                const colors = ['#a78bfa', '#34d399', '#38bdf8', '#eab308', '#22d3ee'];
                 return colors[c.tick.value] || '#94a3b8';
             },
             font: { size: (window.innerWidth < 480) ? 9 : 10, weight: 'bold' },
-            callback: function(v) {
-                switch(v) {
-                    case 0: return '🌬️ Exaust';
-                    case 1: return '🌀 Vento Int';
-                    case 2: return '💨 Umidif';
-                    case 3: return '💡 Luz';
-                    case 4: return '❄️ Ar Cond';
-                    default: return '';
-                }
-            }
+            callback: v => ({ 0: 'Exaustor', 1: 'Vento', 2: 'Umidif.', 3: 'Luz', 4: 'Ar Cond.' }[v] || '')
         }
     });
-    relesOpts.grouped = false;
     relesOpts.scales.x.stacked = false;
     relesOpts.scales.y.stacked = false;
     if (relesOpts.plugins && relesOpts.plugins.tooltip) {
@@ -632,27 +594,28 @@ function initCharts() {
 
     chartReles = new Chart(document.getElementById('canvasReles').getContext('2d'), {
         type: 'bar',
-        data: { datasets: [
-            { label: 'Luz', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(51, 52, 35, 1)' : 'rgba(255, 220, 0, 0.9)', borderColor: '#ffdc00', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-            { label: 'Umidif.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(12, 49, 73, 1)' : 'rgba(0, 200, 255, 0.9)', borderColor: '#00c8ff', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-            { label: 'Vento Int.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(12, 57, 60, 1)' : 'rgba(0, 255, 170, 0.9)', borderColor: '#00ffaa', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-            { label: 'Exaustor', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(51, 34, 35, 1)' : 'rgba(255, 100, 0, 0.9)', borderColor: '#ff6400', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
-            { label: 'Ar Cond.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(10, 65, 85, 1)' : 'rgba(0, 229, 255, 0.9)', borderColor: '#00e5ff', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false }
-        ]},
+        data: {
+            datasets: [
+                { label: 'Luz', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(234, 179, 8, 0.25)' : 'rgba(234, 179, 8, 0.88)', borderColor: '#eab308', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
+                { label: 'Umidif.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(56, 189, 248, 0.25)' : 'rgba(56, 189, 248, 0.88)', borderColor: '#38bdf8', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
+                { label: 'Vento Int.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(52, 211, 153, 0.25)' : 'rgba(52, 211, 153, 0.88)', borderColor: '#34d399', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
+                { label: 'Exaustor', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(167, 139, 250, 0.25)' : 'rgba(167, 139, 250, 0.88)', borderColor: '#a78bfa', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false },
+                { label: 'Ar Cond.', data: [], backgroundColor: (ctx) => (ctx.raw && ctx.raw.ghost) ? 'rgba(34, 211, 238, 0.25)' : 'rgba(34, 211, 238, 0.88)', borderColor: '#22d3ee', borderWidth: 0, barPercentage: 1.05, categoryPercentage: 1.0, grouped: false }
+            ]
+        },
         options: relesOpts,
         plugins: [crosshairPlugin, agoraLinePlugin]
     });
-    
-    // Corrige o tooltip dos relés nas trilhas para indicar ON ou OFF e Previsão
+
     chartReles.options.plugins.tooltip.callbacks = {
         label: ctx => {
             const isLigado = ctx.raw && ctx.raw.y !== null && Array.isArray(ctx.raw.y);
             const isGhost = ctx.raw && ctx.raw.ghost;
             if (isGhost) {
                 const extra = (isLigado && ctx.raw.motivo) ? ` (${ctx.raw.motivo})` : '';
-                return ` ${ctx.dataset.label}: ${isLigado ? '🔮 Prev(ON)' + extra : '⚪ Prev(OFF)'}`;
+                return ` ${ctx.dataset.label}: ${isLigado ? 'Prev ON' + extra : 'Prev OFF'}`;
             }
-            return ` ${ctx.dataset.label}: ${isLigado ? '🟢 ON' : '⚪ OFF'}`;
+            return ` ${ctx.dataset.label}: ${isLigado ? 'ON' : 'OFF'}`;
         }
     };
 }

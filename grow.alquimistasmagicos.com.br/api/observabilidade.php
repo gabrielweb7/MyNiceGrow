@@ -5,7 +5,7 @@ function eventoReleValido($e): bool {
         && is_string($e['id']) && preg_match('/^[0-9a-f]{24}$/D', $e['id'])
         && in_array($e['rele'], ['luz','umidificador','ventilador','exaustor','ar'], true)
         && in_array($e['ligado'], [0,1], true) && is_string($e['motivo'])
-        && in_array($e['motivo'], ['corte_termico','retorno_termico','comando_manual','fase','horario_reserva','horario',
+        && in_array($e['motivo'], ['corte_termico','retorno_termico','comando_manual','manual_ligado','manual_desligado','fase','horario_reserva','horario',
             'sensor_interno_indisponivel','prioridade_exaustao','nevoa_na_brisa','meta_umidade',
             'ciclo_ventilacao','pausa_brisa','corte_antigelo','meta_temperatura','sensor_referencia_indisponivel',
             'pausa_preventiva','tempo_maximo','demanda_temperatura'], true);
@@ -32,13 +32,18 @@ function registrarObservabilidade(mysqli $conn, array $row): int {
     }
     $eventos = $row['eventos'] ?? [];
     if (!is_array($eventos) || !$eventos || count($eventos) > 24) return 0;
-    foreach ($eventos as $e) if (!eventoReleValido($e)) return 0;
+    $validos = [];
+    foreach ($eventos as $e) {
+        if (eventoReleValido($e)) $validos[] = $e;
+        else error_log('Evento de rele ignorado (formato ou motivo invalido).');
+    }
+    if (!$validos) return count($eventos);
     garantirTabelaEventos($conn);
     $stmt = $conn->prepare("INSERT INTO eventos_reles (id,instante,rele,ligado,motivo) VALUES (?,?,?,?,?)
         ON DUPLICATE KEY UPDATE id=VALUES(id)");
     $conn->begin_transaction();
     try {
-        foreach ($eventos as $e) {
+        foreach ($validos as $e) {
             $id = $e['id']; $ts = max(0, (int)($e['ts'] ?? 0));
             $rele = $e['rele']; $ligado = $e['ligado']; $motivo = $e['motivo'];
             $stmt->bind_param('sisis', $id, $ts, $rele, $ligado, $motivo);

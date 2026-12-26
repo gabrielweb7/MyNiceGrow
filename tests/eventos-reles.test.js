@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {nomeMotivo, configuracaoConfirmada} = require('../js/eventos-reles');
 test('motivos conhecidos e desconhecidos têm apresentação legível', () => {
     assert.equal(nomeMotivo('corte_termico'), 'Corte térmico');
+    assert.equal(nomeMotivo('manual_ligado'), 'Ligado manual');
+    assert.equal(nomeMotivo('manual_desligado'), 'Desligado manual');
     assert.equal(nomeMotivo('tempo_maximo'), 'Tempo máximo de operação');
     assert.equal(nomeMotivo('desconhecido'), 'Motivo não informado');
 });

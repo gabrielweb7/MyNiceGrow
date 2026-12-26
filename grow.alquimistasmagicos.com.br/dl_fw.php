@@ -5,8 +5,12 @@ date_default_timezone_set('America/Sao_Paulo');
 $freeSpace = $_SERVER['HTTP_X_ESP32_FREE_SPACE'] ?? '-';
 $sketchSize = $_SERVER['HTTP_X_ESP32_SKETCH_SIZE'] ?? '-';
 $logFile = __DIR__ . '/api/ota_access.log';
+if (is_file($logFile) && @filesize($logFile) > 524288) {
+    $tail = (string)@file_get_contents($logFile, false, null, @filesize($logFile) - 262144);
+    @file_put_contents($logFile, $tail, LOCK_EX);
+}
 $logEntry = date('Y-m-d H:i:s') . ' | IP: ' . ($_SERVER['REMOTE_ADDR'] ?? 'desconhecido') . ' | URI: ' . ($_SERVER['REQUEST_URI'] ?? '') . ' | UA: ' . ($_SERVER['HTTP_USER_AGENT'] ?? '') . " | Free: $freeSpace | Sketch: $sketchSize\n";
-@file_put_contents($logFile, $logEntry, FILE_APPEND);
+@file_put_contents($logFile, $logEntry, FILE_APPEND | LOCK_EX);
 
 // Identifica estritamente qual binário servir conforme a família da placa solicitada na URL
 $uri = $_SERVER['REQUEST_URI'] ?? '';
@@ -47,7 +51,7 @@ header('Pragma: no-cache');
 header('Expires: 0');
 
 // Limpa buffers para envio imediato de bytes brutos sem buffering
-if (ob_get_level()) {
+while (ob_get_level()) {
     ob_end_clean();
 }
 

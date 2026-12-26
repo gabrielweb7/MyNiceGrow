@@ -1,17 +1,8 @@
 ﻿// ========================================================
-// ESTADO GLOBAL E COMUNICAÇÃO DE REDE / API
+// ESTADO GLOBAL, TOASTS/MODAIS E COMUNICAÇÃO COM A API
 // ========================================================
 let chartUmid = null, chartTemp = null, chartReles = null;
 let limitAtual = 1440;
-
-const chartColors = {
-green: '#10b981', greenFade: 'rgba(16,185,129,0.1)',
-blue: '#3b82f6', blueFade: 'rgba(59,130,246,0.1)',
-red: '#f43f5e', redFade: 'rgba(244,63,94,0.1)',
-purple: '#8b5cf6', purpleFade: 'rgba(139,92,246,0.1)',
-amber: '#f59e0b', amberFade: 'rgba(245,158,11,0.15)',
-orange: '#f97316', cyan: '#06b6d4'
-};
 
 let luzState = 0; // 0=AUTO, 1=ON, 2=OFF
 let arState = 0;
@@ -22,6 +13,108 @@ let fasePendenteAlvo = null;
 let loopTimeout = null;
 let loopGen = 0;
 let ultimoFetchFwTs = 0;
+
+// --- Sistema de Toasts e Modais internos (substitui alert/confirm/prompt) ---
+function mostrarToast(mensagem, tipo = 'info', duracaoMs = 3800) {
+    let container = document.getElementById('growToastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'growToastContainer';
+        document.body.appendChild(container);
+    }
+    const toast = document.createElement('div');
+    const clsTipo = tipo === 'ok' ? 'grow-toast-ok' : (tipo === 'warn' ? 'grow-toast-warn' : (tipo === 'error' ? 'grow-toast-error' : ''));
+    toast.className = `grow-toast ${clsTipo}`;
+    const txt = document.createElement('span');
+    txt.textContent = String(mensagem);
+    toast.appendChild(txt);
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+    }, duracaoMs);
+}
+
+function confirmarModal(titulo, mensagem, textoConfirmar = 'Confirmar', destrutivo = false) {
+    return new Promise((resolve) => {
+        const backdrop = document.createElement('div');
+        backdrop.className = 'grow-modal-backdrop';
+        const box = document.createElement('div');
+        box.className = 'grow-modal-box space-y-4';
+
+        const h = document.createElement('h3');
+        h.className = 'text-base font-bold text-white';
+        h.textContent = titulo;
+        const p = document.createElement('p');
+        p.className = 'text-xs text-slate-300 leading-relaxed whitespace-pre-line';
+        p.textContent = mensagem;
+
+        const actions = document.createElement('div');
+        actions.className = 'flex justify-end gap-2 pt-1';
+        const btnCancel = document.createElement('button');
+        btnCancel.type = 'button';
+        btnCancel.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+        btnCancel.textContent = 'Cancelar';
+        const btnOk = document.createElement('button');
+        btnOk.type = 'button';
+        btnOk.className = destrutivo
+            ? 'px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white'
+            : 'px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white';
+        btnOk.textContent = textoConfirmar;
+
+        const fechar = (val) => { backdrop.remove(); resolve(val); };
+        btnCancel.onclick = () => fechar(false);
+        btnOk.onclick = () => fechar(true);
+        backdrop.onclick = (e) => { if (e.target === backdrop) fechar(false); };
+        actions.append(btnCancel, btnOk);
+        box.append(h, p, actions);
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+        btnOk.focus();
+    });
+}
+
+function pedirChaveAdminModal() {
+    return new Promise((resolve) => {
+        const backdrop = document.createElement('div');
+        backdrop.className = 'grow-modal-backdrop';
+        const box = document.createElement('form');
+        box.className = 'grow-modal-box space-y-4';
+
+        const h = document.createElement('h3');
+        h.className = 'text-base font-bold text-white';
+        h.textContent = 'Chave de Administrador';
+        const p = document.createElement('p');
+        p.className = 'text-xs text-slate-400';
+        p.textContent = 'Digite a chave para salvar comandos neste dispositivo.';
+        const input = document.createElement('input');
+        input.type = 'password';
+        input.placeholder = 'Chave admin...';
+        input.className = 'w-full bg-slate-950 text-slate-100 text-sm border border-slate-700 rounded-lg px-3 py-2.5 outline-none focus:border-emerald-500';
+
+        const actions = document.createElement('div');
+        actions.className = 'flex justify-end gap-2 pt-1';
+        const btnCancel = document.createElement('button');
+        btnCancel.type = 'button';
+        btnCancel.className = 'px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+        btnCancel.textContent = 'Cancelar';
+        const btnOk = document.createElement('button');
+        btnOk.type = 'submit';
+        btnOk.className = 'px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white';
+        btnOk.textContent = 'Continuar';
+
+        const fechar = (val) => { backdrop.remove(); resolve(val); };
+        btnCancel.onclick = () => fechar(null);
+        box.onsubmit = (e) => { e.preventDefault(); fechar(input.value.trim() || null); };
+        backdrop.onclick = (e) => { if (e.target === backdrop) fechar(null); };
+        actions.append(btnCancel, btnOk);
+        box.append(h, p, input, actions);
+        backdrop.appendChild(box);
+        document.body.appendChild(backdrop);
+        input.focus();
+    });
+}
 
 // Wrapper de segurança para cancelar requests se demorarem mais que X milissegundos
 async function fetchComTimeout(url, options = {}, tempoMs = 5000) {
@@ -39,15 +132,15 @@ async function fetchComTimeout(url, options = {}, tempoMs = 5000) {
 
 function interpretarWmoCode(code) {
     const c = parseInt(code, 10);
-    if (c === 0) return { ico: '☀️', desc: 'Céu Limpo' };
-    if (c >= 1 && c <= 2) return { ico: '⛅', desc: 'Poucas Nuvens' };
-    if (c === 3) return { ico: '☁️', desc: 'Nublado' };
-    if (c === 45 || c === 48) return { ico: '🌫️', desc: 'Neblina' };
-    if (c >= 51 && c <= 57) return { ico: '🌦️', desc: 'Garoa' };
-    if (c >= 61 && c <= 67) return { ico: '🌧️', desc: 'Chuva' };
-    if (c >= 80 && c <= 82) return { ico: '🌦️', desc: 'Pancadas de Chuva' };
-    if (c >= 95) return { ico: '⛈️', desc: 'Tempestade / Raios' };
-    return { ico: '🌤️', desc: 'Tempo Variável' };
+    if (c === 0) return { desc: 'Céu limpo' };
+    if (c >= 1 && c <= 2) return { desc: 'Poucas nuvens' };
+    if (c === 3) return { desc: 'Nublado' };
+    if (c === 45 || c === 48) return { desc: 'Neblina' };
+    if (c >= 51 && c <= 57) return { desc: 'Garoa' };
+    if (c >= 61 && c <= 67) return { desc: 'Chuva' };
+    if (c >= 80 && c <= 82) return { desc: 'Pancadas' };
+    if (c >= 95) return { desc: 'Tempestade' };
+    return { desc: 'Tempo variável' };
 }
 
 function prepararClimaLocal(raw) {
@@ -65,7 +158,7 @@ function interpolarClimaEm(tsMs, hintIdx = 0) {
     const idxNext = Math.min(arr.length - 1, idx + 1);
     const span = Math.max(1, arr[idxNext] - arr[idx]);
     const frac = idx === idxNext ? 0 : Math.min(1, Math.max(0, (tsMs - arr[idx]) / span));
-    const mu = (1 - Math.cos(frac * Math.PI)) * 0.5; // Interpolação cosseno suave (zero quinas horárias)
+    const mu = (1 - Math.cos(frac * Math.PI)) * 0.5;
 
     const t0 = h.temperature_2m[idx], t1 = h.temperature_2m[idxNext];
     const u0 = h.relative_humidity_2m[idx], u1 = h.relative_humidity_2m[idxNext];
@@ -85,7 +178,6 @@ function interpolarClimaEm(tsMs, hintIdx = 0) {
 
 function atualizarRadarClimaUI(simResumo = null) {
     const bar = document.getElementById('climaRadarBar');
-    const elIco = document.getElementById('climaIcone');
     const elCidade = document.getElementById('climaResumoCidade');
     const elAviso = document.getElementById('climaBadgeAviso');
     const elSim = document.getElementById('climaBadgeSimulacao');
@@ -102,14 +194,12 @@ function atualizarRadarClimaUI(simResumo = null) {
         const tMin = meteo.daily?.temperature_2m_min?.[0];
         const tMax = meteo.daily?.temperature_2m_max?.[0];
 
-        if (elIco) elIco.textContent = wInfo.ico;
         if (elCidade) {
-            const faixa = (tMin != null && tMax != null) ? ` • ${Number(tMin).toFixed(0)}°/${Number(tMax).toFixed(0)}°C` : '';
-            const tempAgoraRua = atual ? ` (${atual.tRua.toFixed(1)}°C rua)` : '';
+            const faixa = (tMin != null && tMax != null) ? ` ${Number(tMin).toFixed(0)}°/${Number(tMax).toFixed(0)}°` : '';
+            const tempAgoraRua = atual ? ` · ${atual.tRua.toFixed(1)}°C` : '';
             elCidade.textContent = `${METEO_COORDS.nome}: ${wInfo.desc}${tempAgoraRua}${faixa}`;
         }
 
-        // Analisa risco de chuva/tempestade nas próximas 12h
         if (elAviso) {
             const fim12h = agora + (12 * 3600 * 1000);
             let maxProb = 0, peakTs = 0, totalMm = 0, hasStorm = false;
@@ -129,26 +219,22 @@ function atualizarRadarClimaUI(simResumo = null) {
 
             if (hasStorm) {
                 const hStr = peakTs ? new Date(peakTs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'hoje';
-                elAviso.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-amber-500/15 border-amber-400/40 text-amber-300 font-semibold";
-                elAviso.textContent = `⛈️ Alerta de Tempestade (~${hStr}, ${probFinal}%): atenção a picos de energia/Wi-Fi`;
-                elAviso.classList.remove('hidden');
+                elAviso.className = 'text-amber-300 font-semibold';
+                elAviso.textContent = `Tempestade ~${hStr} (${probFinal}%)`;
             } else if (probFinal >= 45 || totalMm >= 0.8) {
                 const hStr = peakTs ? new Date(peakTs).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'hoje';
-                const mmStr = totalMm >= 0.5 ? ` (~${totalMm.toFixed(1)}mm)` : '';
-                elAviso.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-blue-500/15 border-blue-400/40 text-blue-300 font-semibold";
-                elAviso.textContent = `🌧️ Chuva prev. ~${hStr} (${probFinal}%${mmStr}) • FAE seca menos o grow`;
-                elAviso.classList.remove('hidden');
+                elAviso.className = 'text-sky-300 font-medium';
+                elAviso.textContent = `Chuva ~${hStr} (${probFinal}%)`;
             } else {
-                elAviso.className = "flex items-center gap-1.5 px-2.5 py-1 rounded-md border bg-slate-800/70 border-slate-700/60 text-slate-300 font-medium";
-                elAviso.textContent = `☀️ Sem chuva prev. (12h) • Ar externo mais seco no FAE`;
-                elAviso.classList.remove('hidden');
+                elAviso.className = 'text-slate-400';
+                elAviso.textContent = 'Sem chuva 12h';
             }
+            elAviso.classList.remove('hidden');
         }
         bar.classList.remove('hidden');
     }
 
     if (elSim && simResumo) {
-        elSim.className = "flex items-center gap-1.5 bg-cyan-950/35 px-2.5 py-1 rounded-md border border-cyan-500/30 text-cyan-200 font-semibold";
         elSim.textContent = simResumo.texto;
         elSim.classList.remove('hidden');
         bar.classList.remove('hidden');
@@ -186,7 +272,7 @@ async function buscarClimaLocal(forcar = false) {
             }
         }
     } catch (e) {
-        console.warn("Open-Meteo indisponível no momento:", e);
+        console.warn('Open-Meteo indisponível no momento:', e);
     }
     return window.climaLocalData;
 }
@@ -194,9 +280,9 @@ async function buscarClimaLocal(forcar = false) {
 async function enviarComando(params) {
     try {
         let p = localStorage.getItem('adminPass');
-        if(!p) {
-            p = prompt("🔑 Senha de Administrador:");
-            if(!p) return false;
+        if (!p) {
+            p = await pedirChaveAdminModal();
+            if (!p) return false;
             localStorage.setItem('adminPass', p);
         }
         const fd = new FormData();
@@ -205,25 +291,24 @@ async function enviarComando(params) {
             method: 'POST',
             body: fd,
             headers: { 'X-Api-Key': p }
-        }, 5000); // Falha rápida se servidor travar
-        
+        }, 5000);
+
         if (res.status === 401) {
-            alert("❌ Senha Incorreta!");
+            mostrarToast('Chave de administrador inválida.', 'error');
             localStorage.removeItem('adminPass');
             return false;
         }
-
         if (!res.ok) {
-            alert("❌ Erro no servidor (" + res.status + "). Tente novamente.");
+            mostrarToast(`Erro no servidor (${res.status}). Tente novamente.`, 'error');
             return false;
         }
 
         const st = document.getElementById('cmdStatus');
-        if (st) { st.style.opacity = '1'; setTimeout(() => st.style.opacity = '0', 3000); }
+        if (st) { st.style.opacity = '1'; setTimeout(() => st.style.opacity = '0', 2600); }
         return true;
-    } catch(e) {
-        console.error("Falha ao enviar comando", e);
-        alert("❌ Falha de conexão. Verifique sua internet.");
+    } catch (e) {
+        console.error('Falha ao enviar comando', e);
+        mostrarToast('Falha de conexão ao enviar comando.', 'error');
         return false;
     }
 }
@@ -232,17 +317,16 @@ function salvarChaveAdmin() {
     const input = document.getElementById('inputAdminPass');
     const fbPass = document.getElementById('adminPassFeedback');
     if (input && input.value.trim()) {
-        const pass = input.value.trim();
-        localStorage.setItem('adminPass', pass);
+        localStorage.setItem('adminPass', input.value.trim());
         if (fbPass) {
             fbPass.classList.remove('hidden');
-            fbPass.innerHTML = '<span>✓</span> <span>Chave ativa salva com sucesso no navegador!</span>';
+            fbPass.textContent = 'Chave ativa salva neste navegador.';
         }
-        alert("✅ Chave de Administrador salva com sucesso no navegador!");
-    } else if (input && !input.value.trim()) {
+        mostrarToast('Chave salva neste navegador.', 'ok');
+    } else if (input) {
         localStorage.removeItem('adminPass');
         if (fbPass) fbPass.classList.add('hidden');
-        alert("ℹ️ Chave de Administrador removida do navegador.");
+        mostrarToast('Chave removida deste navegador.', 'info');
     }
 }
 
@@ -255,66 +339,68 @@ function setRele(id, statusId, estadoRele) {
     const isOn = (estadoRele === 1 || estadoRele === true || estadoRele === '1');
 
     if (isLuz) {
+        el.style.setProperty('--rele-color', '#eab308');
         if (luzState === 1) {
-            // Manual LIGADA
-            el.className = 'rele-btn bg-amber-500 rounded-lg p-3 text-center transition-all duration-300 shadow-[0_0_18px_rgba(245,158,11,0.55)] border border-amber-300 cursor-pointer hover:scale-[1.02]';
-            st.textContent = 'MANUAL (ON) ⚡';
-            st.className = 'text-[10px] text-amber-950 bg-amber-200/90 rounded px-1.5 py-0.5 mt-0.5 font-extrabold tracking-wider inline-block';
+            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'MANUAL ON';
+            st.className = 'rele-badge bg-yellow-500/25 text-yellow-200 border border-yellow-400/40';
         } else if (luzState === 2) {
-            // Manual DESLIGADA
-            el.className = 'rele-btn bg-slate-900 rounded-lg p-3 text-center transition-all duration-300 border border-rose-500/50 shadow-[0_0_12px_rgba(244,63,94,0.3)] cursor-pointer hover:scale-[1.02]';
-            st.textContent = 'MANUAL (OFF) 🛑';
-            st.className = 'text-[10px] text-rose-400 mt-0.5 font-bold tracking-wider';
+            el.className = 'rele-tile rele-tile-interactive rele-tile-manual-off rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'MANUAL OFF';
+            st.className = 'rele-badge bg-rose-500/15 text-rose-300 border border-rose-500/35';
+        } else if (isOn) {
+            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'AUTO · ON';
+            st.className = 'rele-badge bg-yellow-500/20 text-yellow-200 border border-yellow-400/30';
         } else {
-            // AUTO
-            if (isOn) {
-                el.className = 'rele-btn bg-emerald-600 rounded-lg p-3 text-center transition-all duration-300 shadow-[0_0_15px_rgba(16,185,129,0.4)] border border-emerald-400/50 cursor-pointer hover:scale-[1.02]';
-                st.textContent = 'AUTO (ON)';
-                st.className = 'text-[10px] text-emerald-100 mt-0.5 font-bold tracking-wider';
-            } else {
-                el.className = 'rele-btn bg-slate-800 rounded-lg p-3 text-center transition-all duration-300 border border-transparent opacity-85 hover:opacity-100 cursor-pointer hover:scale-[1.02]';
-                st.textContent = 'AUTO (OFF)';
-                st.className = 'text-[10px] text-slate-400 mt-0.5 font-bold tracking-wider';
-            }
+            el.className = 'rele-tile rele-tile-interactive rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'AUTO · OFF';
+            st.className = 'rele-badge bg-slate-800/90 text-slate-400 border border-slate-700/70';
         }
         return;
     }
 
     if (isAr) {
+        el.style.setProperty('--rele-color', '#22d3ee');
         if (arState === 1) {
-            // Manual LIGADO
-            el.className = 'rele-btn bg-emerald-600 rounded-lg p-3 text-center transition-all duration-300 shadow-[0_0_18px_rgba(16,185,129,0.55)] border border-emerald-300 cursor-pointer hover:scale-[1.02]';
-            st.textContent = 'MANUAL (ON) ⚡';
-            st.className = 'text-[10px] text-emerald-950 bg-emerald-200/90 rounded px-1.5 py-0.5 mt-0.5 font-extrabold tracking-wider inline-block';
+            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'MANUAL ON';
+            st.className = 'rele-badge bg-cyan-500/25 text-cyan-200 border border-cyan-400/40';
         } else if (arState === 2) {
-            // Manual DESLIGADO
-            el.className = 'rele-btn bg-slate-900 rounded-lg p-3 text-center transition-all duration-300 border border-rose-500/50 shadow-[0_0_12px_rgba(244,63,94,0.3)] cursor-pointer hover:scale-[1.02]';
-            st.textContent = 'MANUAL (OFF) 🛑';
-            st.className = 'text-[10px] text-rose-400 mt-0.5 font-bold tracking-wider';
+            el.className = 'rele-tile rele-tile-interactive rele-tile-manual-off rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'MANUAL OFF';
+            st.className = 'rele-badge bg-rose-500/15 text-rose-300 border border-rose-500/35';
+        } else if (isOn) {
+            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'AUTO · ON';
+            st.className = 'rele-badge bg-cyan-500/20 text-cyan-200 border border-cyan-400/30';
         } else {
-            // AUTO
-            if (isOn) {
-                el.className = 'rele-btn bg-cyan-600 rounded-lg p-3 text-center transition-all duration-300 shadow-[0_0_15px_rgba(6,182,212,0.4)] border border-cyan-400/50 cursor-pointer hover:scale-[1.02]';
-                st.textContent = 'AUTO (ON)';
-                st.className = 'text-[10px] text-cyan-100 mt-0.5 font-bold tracking-wider';
-            } else {
-                el.className = 'rele-btn bg-slate-800 rounded-lg p-3 text-center transition-all duration-300 border border-transparent opacity-85 hover:opacity-100 cursor-pointer hover:scale-[1.02]';
-                st.textContent = 'AUTO (OFF)';
-                st.className = 'text-[10px] text-slate-400 mt-0.5 font-bold tracking-wider';
-            }
+            el.className = 'rele-tile rele-tile-interactive rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+            st.textContent = 'AUTO · OFF';
+            st.className = 'rele-badge bg-slate-800/90 text-slate-400 border border-slate-700/70';
         }
         return;
     }
 
-    // Para os demais relés (Umidificador, Vento Interno, Exaustor)
+    const corMapa = {
+        releUmid: '#38bdf8',
+        releVento: '#34d399',
+        releExaust: '#a78bfa'
+    };
+    const badgeMapa = {
+        releUmid: 'bg-sky-500/20 text-sky-200 border border-sky-400/30',
+        releVento: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30',
+        releExaust: 'bg-violet-500/20 text-violet-200 border border-violet-400/30'
+    };
+    el.style.setProperty('--rele-color', corMapa[id] || '#10b981');
     if (isOn) {
-        el.className = 'bg-emerald-600 rounded-lg p-3 text-center transition-all duration-500 shadow-[0_0_15px_rgba(16,185,129,0.4)] border border-emerald-400/50';
+        el.className = 'rele-tile rele-tile-on rounded-xl p-3 text-left';
         st.textContent = 'ON';
-        st.className = 'text-[10px] text-emerald-100 mt-0.5 font-bold tracking-wider';
+        st.className = 'rele-badge ' + (badgeMapa[id] || 'bg-emerald-500/20 text-emerald-200');
     } else {
-        el.className = 'bg-slate-800 rounded-lg p-3 text-center transition-all duration-500 border border-transparent opacity-80';
+        el.className = 'rele-tile rounded-xl p-3 text-left opacity-80';
         st.textContent = 'OFF';
-        st.className = 'text-[10px] text-slate-500 mt-0.5 font-bold tracking-wider';
+        st.className = 'rele-badge bg-slate-800/90 text-slate-500 border border-slate-700/60';
     }
 }
 
@@ -326,70 +412,41 @@ function atualizarCoresDinamicas(ti, ui, te, faseOpt) {
     const cardTe = document.getElementById('cardTe');
     const valTe = document.getElementById('valTe');
 
-    // --- 1. TEMPERATURA INTERNA (DINÂMICA CONFORME META CLIMÁTICA DA FASE) ---
-    if (cardTi && valTi && !isNaN(ti)) {
-        let tAlvo = 25.0;
-        const fStr = faseOpt || (window.ultimoRegistroRecebido && window.ultimoRegistroRecebido.fase) || (document.getElementById('valFase') ? document.getElementById('valFase').textContent : '');
-        if (fStr.includes('Pinagem') && typeof configClima !== 'undefined' && configClima["1"]) {
-            tAlvo = parseFloat(configClima["1"].tX) || 28.0;
-        } else if (fStr.includes('Frutifica') && typeof configClima !== 'undefined' && configClima["2"]) {
-            tAlvo = parseFloat(configClima["2"].tX) || 29.0;
+    if (cardTi && valTi && Number.isFinite(ti)) {
+        const fStr = faseOpt || (window.ultimoRegistroRecebido && window.ultimoRegistroRecebido.fase) || '';
+        let tAlvo = null;
+        if (fStr.includes('Pinagem') && typeof configClima !== 'undefined' && configClima['1']) {
+            tAlvo = parseFloat(configClima['1'].tX) || 28.0;
+        } else if (fStr.includes('Frutifica') && typeof configClima !== 'undefined' && configClima['2']) {
+            tAlvo = parseFloat(configClima['2'].tX) || 29.0;
         }
 
-        let glowTi = 'glow-green', borderTi = 'border-emerald-500/30', textTi = 'text-emerald-400';
-        if (ti > (tAlvo + 1.0)) {
-            // Calor Crítico (Acima da meta + histerese): Vermelho Quente / Ar Condicionado acionado
-            glowTi = 'glow-red'; borderTi = 'border-rose-500/40'; textTi = 'text-rose-500';
-        } else if (ti > tAlvo) {
-            // Acima da meta: Laranja / Aquecendo
-            glowTi = 'glow-amber'; borderTi = 'border-amber-500/30'; textTi = 'text-amber-400';
-        } else if (ti >= (tAlvo - 2.5)) {
-            // Faixa ideal (Alvo atingido): Verde Padrão / Clima Estável
-            glowTi = 'glow-green'; borderTi = 'border-emerald-500/30'; textTi = 'text-emerald-400';
-        } else {
-            // Abaixo da meta: Azul Frio
-            glowTi = 'glow-blue'; borderTi = 'border-cyan-500/30'; textTi = 'text-cyan-400';
+        let kpiCls = 'kpi-temp', textCls = 'text-orange-400';
+        if (tAlvo !== null) {
+            if (ti > tAlvo + 1.0) { kpiCls = 'kpi-err'; textCls = 'text-rose-400'; }
+            else if (ti > tAlvo) { kpiCls = 'kpi-warn'; textCls = 'text-amber-400'; }
         }
-        cardTi.className = `stat-card glass rounded-xl p-4 md:p-5 ${glowTi} border ${borderTi} transition-all duration-500`;
-        valTi.className = `text-2xl md:text-3xl font-extrabold ${textTi} transition-colors duration-500`;
+        cardTi.className = `kpi-card surface-card rounded-xl p-4 ${kpiCls}`;
+        valTi.className = `text-2xl md:text-3xl font-extrabold tabular-nums ${textCls}`;
     }
 
-    // --- 2. UMIDADE INTERNA ---
-    // < 75%: Vermelho Crítico | 75-84%: Laranja Atenção | 85-91%: Azul Céu/Índigo | >= 92%: Azulão Ideal (95-100%)
-    if (cardUi && valUi && !isNaN(ui)) {
-        let glowUi = 'glow-blue', borderUi = 'border-blue-500/30', textUi = 'text-blue-400';
-        if (ui < 75.0) {
-            glowUi = 'glow-red'; borderUi = 'border-rose-500/40'; textUi = 'text-rose-500';
-        } else if (ui < 85.0) {
-            glowUi = 'glow-amber'; borderUi = 'border-orange-500/30'; textUi = 'text-orange-400';
-        } else if (ui < 92.0) {
-            glowUi = 'glow-blue'; borderUi = 'border-sky-500/30'; textUi = 'text-sky-400';
-        } else {
-            glowUi = 'glow-blue'; borderUi = 'border-blue-500/40'; textUi = 'text-blue-400';
-        }
-        cardUi.className = `stat-card glass rounded-xl p-4 md:p-5 ${glowUi} border ${borderUi} transition-all duration-500`;
-        valUi.className = `text-2xl md:text-3xl font-extrabold ${textUi} transition-colors duration-500`;
+    if (cardUi && valUi && Number.isFinite(ui)) {
+        let kpiCls = 'kpi-hum', textCls = 'text-sky-400';
+        if (ui < 75.0) { kpiCls = 'kpi-err'; textCls = 'text-rose-400'; }
+        else if (ui < 85.0) { kpiCls = 'kpi-warn'; textCls = 'text-amber-400'; }
+        cardUi.className = `kpi-card surface-card rounded-xl p-4 ${kpiCls}`;
+        valUi.className = `text-2xl md:text-3xl font-extrabold tabular-nums ${textCls}`;
     }
 
-    // --- 3. TEMPERATURA EXTERNA ---
-    if (cardTe && valTe && !isNaN(te)) {
-        let glowTe = 'glow-green', borderTe = 'border-slate-700/40', textTe = 'text-slate-300';
-        if (te < 20.0) {
-            glowTe = 'glow-blue'; borderTe = 'border-cyan-500/20'; textTe = 'text-cyan-400';
-        } else if (te <= 26.0) {
-            glowTe = 'glow-green'; borderTe = 'border-emerald-500/20'; textTe = 'text-emerald-400';
-        } else {
-            glowTe = 'glow-red'; borderTe = 'border-rose-500/20'; textTe = 'text-rose-400';
-        }
-        cardTe.className = `stat-card glass rounded-xl p-4 md:p-5 ${glowTe} border ${borderTe} transition-all duration-500`;
-        valTe.className = `text-2xl md:text-3xl font-extrabold ${textTe} transition-colors duration-500`;
+    if (cardTe && valTe && Number.isFinite(te)) {
+        cardTe.className = 'kpi-card surface-card rounded-xl p-4 kpi-room';
+        valTe.className = 'text-2xl md:text-3xl font-extrabold tabular-nums text-rose-300';
     }
 }
 
 function formatarDataFW(ts) {
     if (!ts || ts === '0' || ts === 0) return 'Desconhecida';
-    const d = new Date(parseInt(ts) * 1000);
-    return d.toLocaleString('pt-BR');
+    return new Date(parseInt(ts, 10) * 1000).toLocaleString('pt-BR');
 }
 
 function navegarView(view) {
@@ -402,26 +459,23 @@ function navegarView(view) {
     const hdrDashCtrl = document.getElementById('headerDashboardControls');
     const hdrCfgCtrl = document.getElementById('headerConfigControls');
 
+    const clsDeskOn = 'nav-pill nav-pill-active px-3 py-1.5 text-xs rounded-lg font-semibold flex items-center gap-1.5';
+    const clsDeskOff = 'nav-pill px-3 py-1.5 text-xs rounded-lg font-semibold flex items-center gap-1.5';
+    const clsMobOn = 'flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 font-bold text-[10px] gap-0.5 transition active:scale-95';
+    const clsMobOff = 'flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold text-[10px] gap-0.5 transition active:scale-95';
+
     if (view === 'config') {
         if (viewDash) viewDash.classList.add('hidden');
         if (viewCfg) {
             viewCfg.classList.remove('hidden');
             viewCfg.classList.remove('fade-in');
-            void viewCfg.offsetWidth; // re-trigger animation
+            void viewCfg.offsetWidth;
             viewCfg.classList.add('fade-in');
         }
-        if (navBtnDash) {
-            navBtnDash.className = "px-3 py-1 text-xs rounded-md font-semibold tracking-wide flex items-center gap-1.5 transition-all text-slate-400 hover:text-white hover:bg-slate-800";
-        }
-        if (navBtnCfg) {
-            navBtnCfg.className = "px-3 py-1 text-xs rounded-md font-semibold tracking-wide flex items-center gap-1.5 transition-all bg-emerald-600 text-white shadow";
-        }
-        if (mobNavDash) {
-            mobNavDash.className = "flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold text-[10px] gap-0.5 transition active:scale-95";
-        }
-        if (mobNavCfg) {
-            mobNavCfg.className = "flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 font-bold text-[10px] gap-0.5 transition active:scale-95";
-        }
+        if (navBtnDash) navBtnDash.className = clsDeskOff;
+        if (navBtnCfg) navBtnCfg.className = clsDeskOn;
+        if (mobNavDash) mobNavDash.className = clsMobOff;
+        if (mobNavCfg) mobNavCfg.className = clsMobOn;
         if (hdrDashCtrl) hdrDashCtrl.classList.add('hidden');
         if (hdrCfgCtrl) hdrCfgCtrl.classList.remove('hidden');
 
@@ -429,26 +483,18 @@ function navegarView(view) {
         atualizarDadosViewConfig();
         fetchConfigClima();
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        try { history.replaceState(null, '', '#config'); } catch(e){}
+        try { history.replaceState(null, '', '#config'); } catch (e) {}
     } else {
         if (viewCfg) viewCfg.classList.add('hidden');
         if (viewDash) viewDash.classList.remove('hidden');
-        if (navBtnDash) {
-            navBtnDash.className = "px-3 py-1 text-xs rounded-md font-semibold tracking-wide flex items-center gap-1.5 transition-all bg-emerald-600 text-white shadow";
-        }
-        if (navBtnCfg) {
-            navBtnCfg.className = "px-3 py-1 text-xs rounded-md font-semibold tracking-wide flex items-center gap-1.5 transition-all text-slate-400 hover:text-white hover:bg-slate-800";
-        }
-        if (mobNavDash) {
-            mobNavDash.className = "flex flex-col items-center justify-center py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 font-bold text-[10px] gap-0.5 transition active:scale-95";
-        }
-        if (mobNavCfg) {
-            mobNavCfg.className = "flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold text-[10px] gap-0.5 transition active:scale-95";
-        }
+        if (navBtnDash) navBtnDash.className = clsDeskOn;
+        if (navBtnCfg) navBtnCfg.className = clsDeskOff;
+        if (mobNavDash) mobNavDash.className = clsMobOn;
+        if (mobNavCfg) mobNavCfg.className = clsMobOff;
         if (hdrDashCtrl) hdrDashCtrl.classList.remove('hidden');
         if (hdrCfgCtrl) hdrCfgCtrl.classList.add('hidden');
 
-        try { history.replaceState(null, '', '#painel'); } catch(e){}
+        try { history.replaceState(null, '', '#painel'); } catch (e) {}
         setTimeout(() => {
             if (chartUmid) chartUmid.resize();
             if (chartTemp) chartTemp.resize();
@@ -461,4 +507,3 @@ function isTouchDevice() {
     return (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)
         || (('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.innerWidth < 1024);
 }
-
