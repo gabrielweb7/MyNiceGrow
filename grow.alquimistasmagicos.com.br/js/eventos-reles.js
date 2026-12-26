@@ -94,7 +94,7 @@
                 const hora = document.createElement('span');
                 hora.className = 'font-mono text-[10px] text-slate-500 shrink-0';
                 hora.textContent = Number(e.instante) > 0
-                    ? new Date(Number(e.instante) * 1000).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+                    ? new Date(Number(e.instante) * 1000).toLocaleString('pt-BR')
                     : 'Sem horário da placa';
                 item.append(esq, hora);
                 lista.appendChild(item);

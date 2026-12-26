@@ -24,6 +24,24 @@ inline bool descansoArConcluido(unsigned long agora, unsigned long desligamento,
   return (uint32_t)((uint32_t)agora - (uint32_t)desligamento) >= intervalo;
 }
 
+// Acima de (tempMax + deltaEmerg), limita o descanso ao valor dinamico configurado
+// (descansoEmergMs), mantendo sempre o piso fisico de seguranca do compressor (3 min).
+// deltaEmerg <= 0 desativa o modo de emergencia termica.
+inline unsigned long intervaloDescansoArEfetivo(unsigned long intervaloConfigurado,
+                                                bool sensorRefOk,
+                                                float tempRef,
+                                                float tempMax,
+                                                float deltaEmerg,
+                                                unsigned long descansoEmergMs) {
+  const unsigned long minimo = 180000UL;
+  const unsigned long base = intervaloConfigurado > minimo ? intervaloConfigurado : minimo;
+  if (sensorRefOk && deltaEmerg > 0.0f && tempRef >= (tempMax + deltaEmerg)) {
+    const unsigned long emergencia = descansoEmergMs > minimo ? descansoEmergMs : minimo;
+    return base < emergencia ? base : emergencia;
+  }
+  return base;
+}
+
 inline bool horarioNoturnoLuz(int hora) {
   return hora >= 0 && hora < 24 && (hora >= 20 || hora < 8);
 }

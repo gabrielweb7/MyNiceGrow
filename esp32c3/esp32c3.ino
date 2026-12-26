@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v478 (Troca imediata ao retornar relés para modo AUTO)
+//  Versão Atual: v479 (Recuperação I2C precoce + pausa preservada + emergência térmica AC)
 // ============================================================
 
-#define FW_VERSION 478
+#define FW_VERSION 479
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -54,6 +54,8 @@ bool arUsaSensorInterno = true;        // SHT30 interno; false seleciona DHT11 e
 unsigned long tempoExtraRefrigeracaoMs = 5UL * 60UL * 1000UL; // 5 minutos pós-meta (0 = desliga imediato na meta)
 unsigned long maxRunContinuoArMs = 45UL * 60UL * 1000UL;      // Limite máximo contínuo (45 min)
 unsigned long intervaloMinimoCiclosArMs = 60UL * 60UL * 1000UL; // Descanso após desligar antes da próxima partida automática
+float tempEmergDeltaAr = 2.0f;                                  // +°C acima da meta para ativar emergência térmica (0 = desativado)
+unsigned long descansoEmergArMs = 10UL * 60UL * 1000UL;         // Descanso máximo do AC durante emergência térmica (mínimo físico 3 min)
 
 // --- FAE ---
 const unsigned long FAE_ON_MS = 2UL * 60 * 1000;
@@ -375,9 +377,16 @@ void executarCicloVentilacao(unsigned long agora, FaseCultivo fase, const Perfil
   inicializarOuRestaurarCicloVentilacao(agora, fase);
   if (fase == FASE_STANDBY || fase == FASE_SECAGEM) return;
   if (cicloVentilacao.suspensoSensor) {
+    unsigned long tempoOfflineMs = agora - cicloVentilacao.inicioSuspensaoSensorMs;
     cicloVentilacao.suspensoSensor = false;
     cicloVentilacao.inicioSuspensaoSensorMs = 0;
-    reiniciarCicloVentilacao(agora, fase);
+    if (tempoOfflineMs < 120000UL) {
+      // Falha curta (<2 min): retoma a etapa atual sem pular o exaustor nem reiniciar a brisa.
+      cicloVentilacao.inicioEtapaMs += tempoOfflineMs;
+      Serial.printf("♻️ [CICLO] Sensor voltou em %lus; etapa %u retomada.\n", tempoOfflineMs / 1000UL, (unsigned)cicloVentilacao.etapa);
+    } else {
+      reiniciarCicloVentilacao(agora, fase);
+    }
   }
 
   // Usa sempre a duração atual da etapa ancorada no seu início real. Ao salvar uma
@@ -872,6 +881,15 @@ void enviarNuvem(unsigned long agora) {
               unsigned long ti = clampMin(h["tIntervaloMinAr"].as<long>(), 180UL) * 60000UL;
               if (intervaloMinimoCiclosArMs != ti) { intervaloMinimoCiclosArMs = ti; configAlterada = true; }
             }
+            if (h.containsKey("tEmergDeltaAr")) {
+              float ed = clampF(h["tEmergDeltaAr"].as<float>(), 0.0f, 10.0f, 2.0f);
+              ed = roundf(ed * 10.0f) / 10.0f;
+              if (abs(tempEmergDeltaAr - ed) > 0.05f) { tempEmergDeltaAr = ed; configAlterada = true; }
+            }
+            if (h.containsKey("tEmergDescansoAr")) {
+              unsigned long edm = max(3UL, clampMin(h["tEmergDescansoAr"].as<long>(), 60UL)) * 60000UL;
+              if (descansoEmergArMs != edm) { descansoEmergArMs = edm; configAlterada = true; }
+            }
             if (h.containsKey("tCorteLuz")) {
               float tcl = clampF(h["tCorteLuz"].as<float>(), 25.0f, 45.0f, 34.0f);
               if (abs(tempCorteLuz - tcl) > 0.05f) { tempCorteLuz = tcl; configAlterada = true; }
@@ -888,6 +906,8 @@ void enviarNuvem(unsigned long agora) {
             prefs.putUInt("tPosMeta", (uint32_t)(tempoExtraRefrigeracaoMs / 60000UL));
             prefs.putUInt("tMaxRun", (uint32_t)(maxRunContinuoArMs / 60000UL));
             prefs.putUInt("tIntAC", (uint32_t)(intervaloMinimoCiclosArMs / 60000UL));
+            prefs.putFloat("tEmergDAr", tempEmergDeltaAr);
+            prefs.putUInt("tEmergMin", (uint32_t)(descansoEmergArMs / 60000UL));
             prefs.putFloat("tCorteLuz", tempCorteLuz);
             if (versaoNuvem > 0) prefs.putUInt("cfg_ver", versaoNuvem);
             prefs.end();
@@ -1291,16 +1311,30 @@ void aplicarReles() {
     bool podeComutarAr = false;
     if (releArCond) {
       // Quer LIGAR compressor: respeita o intervalo configurado desde o último desligamento.
+      // Em superaquecimento (>= meta + tEmergDeltaAr), reduz a espera para descansoEmergArMs (mínimo físico 3 min).
       unsigned long refDescansoAr = compressorDesligamentoRestaurado ? compressorUltimoDesligamento : bootTime;
-      unsigned long descansoMinimoAtual = max(AC_MIN_REST_MS, intervaloMinimoCiclosArMs);
+      bool sensorArOkDesc = arUsaSensorInterno ? sensorIntOk : sensorExtOk;
+      float tempRefDesc = arUsaSensorInterno ? tempInt : temperaturaExternaCorrigida();
+      float tempMaxDesc = (faseAtual == FASE_PINANDO || faseAtual == FASE_FRUTIFICACAO) ? obterPerfil(faseAtual).tempMax : 99.0f;
+      unsigned long descansoMinimoAtual = intervaloDescansoArEfetivo(
+        intervaloMinimoCiclosArMs, sensorArOkDesc, tempRefDesc, tempMaxDesc, tempEmergDeltaAr, descansoEmergArMs);
+      bool emEmergTermica = sensorArOkDesc && tempEmergDeltaAr > 0.0f &&
+                            tempRefDesc >= (tempMaxDesc + tempEmergDeltaAr) &&
+                            intervaloMinimoCiclosArMs > descansoMinimoAtual;
       if (descansoArConcluido(agora, refDescansoAr, descansoMinimoAtual) || (modoAr == AR_FORCADA_ON && !corteCongelaHisterese)) {
         podeComutarAr = true;
+        if (emEmergTermica && modoAr == AR_AUTO) {
+          Serial.printf("🔥 [AC EMERGÊNCIA] %.1f°C >= meta+%.1f°C (%.1f°C) — descanso reduzido para %lu min!\n",
+                        tempRefDesc, tempEmergDeltaAr, tempMaxDesc + tempEmergDeltaAr, descansoMinimoAtual / 60000UL);
+        }
       } else {
         static unsigned long lastAvisoRest = 0;
         if (agora - lastAvisoRest >= 10000) {
           lastAvisoRest = agora;
-          unsigned long faltaSeg = (descansoMinimoAtual - (agora - refDescansoAr)) / 1000UL;
-          Serial.printf("⏳ COMPRESSOR AC: Protecao anti-ciclo curto ativa. Aguardando descanso (%lu s restantes)...\n", faltaSeg);
+          unsigned long elapsedRest = (unsigned long)(agora - refDescansoAr);
+          unsigned long faltaSeg = (elapsedRest < descansoMinimoAtual) ? ((descansoMinimoAtual - elapsedRest) / 1000UL) : 0UL;
+          Serial.printf("⏳ COMPRESSOR AC: Protecao anti-ciclo curto ativa%s. Aguardando descanso (%lu s restantes)...\n",
+                        emEmergTermica ? " (emergência térmica)" : "", faltaSeg);
         }
       }
     } else {
@@ -2031,6 +2065,8 @@ void setup() {
   tempoExtraRefrigeracaoMs = (unsigned long)prefs.getUInt("tPosMeta", 5) * 60000UL;
   maxRunContinuoArMs = (unsigned long)prefs.getUInt("tMaxRun", 45) * 60000UL;
   intervaloMinimoCiclosArMs = (unsigned long)max((uint32_t)0, min((uint32_t)180, prefs.getUInt("tIntAC", 60))) * 60000UL;
+  tempEmergDeltaAr = roundf(constrain(prefs.getFloat("tEmergDAr", 2.0f), 0.0f, 10.0f) * 10.0f) / 10.0f;
+  descansoEmergArMs = (unsigned long)max((uint32_t)3, min((uint32_t)60, prefs.getUInt("tEmergMin", 10))) * 60000UL;
   tempCorteLuz = prefs.getFloat("tCorteLuz", 34.0f);
   prefs.end();
 
@@ -2229,12 +2265,12 @@ void loop() {
       atualizarMinMax();
     } else {
       shtFalhasFisicas++;
-      if (shtFalhasFisicas >= 6) {  // 12s de falha contínua
+      // Tenta destravar o barramento I2C cedo (6s, 12s, 18s, 24s...) ANTES de derrubar AC e resetar o ciclo.
+      if (shtFalhasFisicas % 3 == 0) {
+        recuperarBarramentoI2C();
+      }
+      if (shtFalhasFisicas >= 15) {  // 30s de falha contínua (5 tentativas de recuperação I2C sem sucesso)
         sensorIntOk = false;
-        // Tentativa de recuperação física do barramento I2C a cada 12s
-        if (shtFalhasFisicas % 6 == 0) {
-          recuperarBarramentoI2C();
-        }
       }
     }
 

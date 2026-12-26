@@ -63,6 +63,8 @@ function calcularProjecaoTermica({
     const tPosMetaMin = parseIntClamped(hvac.tPosMeta, 5, 0, 60);
     const tMaxRunMin = parseIntClamped(hvac.tMaxRun, 45, 10, 180);
     const tIntervaloMinAr = parseIntClamped(hvac.tIntervaloMinAr, 60, 0, 180);
+    const tEmergDeltaAr = parseFloatClamped(hvac.tEmergDeltaAr, 2.0, 0.0, 10.0);
+    const tEmergDescansoAr = parseIntClamped(hvac.tEmergDescansoAr, 10, 3, 60);
     const uAlvoSim = (cfgProj && (cfgProj.uA !== undefined || cfgProj.uN !== undefined)) ? parseFloatClamped(cfgProj.uA !== undefined ? cfgProj.uA : cfgProj.uN, 95.0, 40.0, 99.0) : 95.0;
 
     // Analisa todo o histórico real (AC na sala e estufa, rebote pós-AC 2 estágios, regressão de Newton, perfil horário, FAE puro vs Sifão e umidade)
@@ -536,6 +538,7 @@ function calcularProjecaoTermica({
     let simArUltimoDesligTs = ultimoDesligamentoTs || 0;
     let simDescansoPreventivoAteTs = (!simArOn && ultimoMaxRunDesligTs > 0 && (maxTs - ultimoMaxRunDesligTs) < 10 * 60000)
         ? (ultimoMaxRunDesligTs + 10 * 60000) : 0;
+    const tDescansoPreventivoInicialTs = simDescansoPreventivoAteTs;
     const ultAmostra = amostras.length > 0 ? amostras[amostras.length - 1] : null;
     // Inicia o fantasma na etapa real mais recente e estima há quanto tempo ela
     // está ativa. A telemetria é minuto a minuto; essa idade é aproximada em ±1 min.
@@ -767,8 +770,10 @@ function calcularProjecaoTermica({
                     tIntBase += dNaturalStep;
                     tIntPlot = tIntBase + faeOffset;
                     const tempRefAcLiga = arUsaInterno ? tIntPlot : (!isNaN(tExtSim) ? tExtSim : tIntPlot);
-                    const descansoDesdeOffMs = Math.max(3, tIntervaloMinAr) * 60000;
-                    const descansoOk = simArUltimoDesligTs === 0 || (t - simArUltimoDesligTs >= descansoDesdeOffMs);
+                    const descansoBaseMin = Math.max(3, tIntervaloMinAr);
+                    const emEmergSim = tEmergDeltaAr > 0 && tempRefAcLiga >= (tMeta + tEmergDeltaAr);
+                    const descansoEfetivoMin = emEmergSim ? Math.min(descansoBaseMin, Math.max(3, tEmergDescansoAr)) : descansoBaseMin;
+                    const descansoOk = simArUltimoDesligTs === 0 || (t - simArUltimoDesligTs >= descansoEfetivoMin * 60000);
                     if ((t >= simDescansoPreventivoAteTs) && descansoOk && (tempRefAcLiga >= tMeta) && (tIntPlot > tCongelaSim)) {
                         simArOn = true;
                         simArInicioTs = t;
@@ -831,13 +836,20 @@ function calcularProjecaoTermica({
 
     // Alimenta o badge de status do AC e o Radar Meteorológico/Simulação do Dia
     const descansoMinEfetivo = Math.max(3, tIntervaloMinAr);
-    const tDescansoLivre = (!lastArOn && ultimoDesligamentoTs > 0) ? (ultimoDesligamentoTs + descansoMinEfetivo * 60000) : 0;
+    const tRefAtual = arUsaInterno ? lastTi : (lastTe !== null && !isNaN(lastTe) ? lastTe : lastTi);
+    const emEmergAgora = (tEmergDeltaAr > 0 && tRefAtual !== null && Number.isFinite(tRefAtual) && tRefAtual >= (tMeta + tEmergDeltaAr));
+    const descansoAgoraMin = emEmergAgora ? Math.min(descansoMinEfetivo, Math.max(3, tEmergDescansoAr)) : descansoMinEfetivo;
+    const tDescansoNormal = (!lastArOn && ultimoDesligamentoTs > 0) ? (ultimoDesligamentoTs + descansoAgoraMin * 60000) : 0;
+    const tDescansoLivre = Math.max(tDescansoNormal, tDescansoPreventivoInicialTs || 0);
     const previsaoAr = {
         ativo: (lastArOn || !!primeiroAcTrigger),
         sempreOn: (arState === 1),
         tMeta,
         lastTi,
         descansoMin: tIntervaloMinAr,
+        emergDelta: tEmergDeltaAr,
+        descansoEfetivoMin: descansoAgoraMin,
+        emergenciaTermica: emEmergAgora && (descansoMinEfetivo > descansoAgoraMin),
         tDescansoLivre: (tDescansoLivre > maxTs) ? tDescansoLivre : null,
         slopePerHour: slopePerMin * 60,
         restanteMin: (lastArOn && primeiroAcDesligaTs) ? Math.max(1, Math.round((primeiroAcDesligaTs - maxTs) / 60000)) : null,
@@ -864,8 +876,11 @@ function calcularProjecaoTermica({
             resumoSimTxt = `Próx. 10h: AC ativo até ~${minTempPrimeiroCiclo.toFixed(1)}°C · máx ~${maxTempIntPrev.toFixed(1)}°C`;
         } else if (primeiroAcTrigger) {
             const horaAc = new Date(primeiroAcTrigger).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            const tagPausa = previsaoAr.emergenciaTermica
+                ? `emerg. ${previsaoAr.descansoEfetivoMin}m`
+                : `pausa ${previsaoAr.descansoMin}m`;
             const pausaInfo = (previsaoAr.tDescansoLivre)
-                ? ` · pausa mín. até ~${new Date(previsaoAr.tDescansoLivre).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                ? ` · ${tagPausa} até ~${new Date(previsaoAr.tDescansoLivre).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
                 : '';
             resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · AC ~${horaAc} (${qtdCiclosAcPrev}x)${pausaInfo}`;
         } else {

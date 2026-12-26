@@ -135,8 +135,15 @@ function atualizarStatusProtocolos(ultimo) {
             desc = diagAc.msg;
             cor = 'text-amber-300';
         } else if (Number.isFinite(tI) && tI >= tempMax) {
+            const pArInfo = window.previsaoArInfo;
             status = 'Temperatura acima do alvo';
-            desc = `${tI.toFixed(1)}°C (alvo ≤ ${tempMax.toFixed(1)}°C) · aguardando descanso do compressor.`;
+            if (pArInfo && pArInfo.emergenciaTermica && pArInfo.tDescansoLivre) {
+                desc = `${tI.toFixed(1)}°C (alvo ≤ ${tempMax.toFixed(1)}°C) · emergência térmica (+${Number(pArInfo.emergDelta).toFixed(1)}°C): descanso reduzido para ${pArInfo.descansoEfetivoMin}m.`;
+            } else if (pArInfo && pArInfo.tDescansoLivre) {
+                desc = `${tI.toFixed(1)}°C (alvo ≤ ${tempMax.toFixed(1)}°C) · aguardando descanso configurado (${pArInfo.descansoMin}m).`;
+            } else {
+                desc = `${tI.toFixed(1)}°C (alvo ≤ ${tempMax.toFixed(1)}°C) · aguardando acionamento do compressor.`;
+            }
             cor = 'text-amber-300';
         }
     }
@@ -231,7 +238,9 @@ function atualizarTimersProtocolo() {
             elArPrev.textContent = segFalta <= 60 ? `AC iminente (~${horaPrev})` : `Próx. AC em ~${formatarMinSeg(segFalta)}`;
             if (pAr.tDescansoLivre) {
                 const hLivre = new Date(pAr.tDescansoLivre).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-                elArPrev.title = `Pausa mínima de ${pAr.descansoMin}m termina ~${hLivre}; AC liga quando a meta ${pAr.tMeta.toFixed(1)}°C for atingida.`;
+                elArPrev.title = pAr.emergenciaTermica
+                    ? `Emergência térmica (+${Number(pAr.emergDelta).toFixed(1)}°C): descanso reduzido de ${pAr.descansoMin}m para ${pAr.descansoEfetivoMin}m (termina ~${hLivre}).`
+                    : `Pausa mínima configurada (${pAr.descansoMin}m) termina ~${hLivre}; AC liga quando a meta ${pAr.tMeta.toFixed(1)}°C for atingida.`;
             } else {
                 elArPrev.title = `Pausa mínima já liberada; aguardando atingir meta ${pAr.tMeta.toFixed(1)}°C.`;
             }

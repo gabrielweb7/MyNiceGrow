@@ -162,6 +162,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "tPosMeta" => (int)round($clampNum($srcHvac['tPosMeta'] ?? null, 0, 60, 5)),
             "tMaxRun" => (int)round($clampNum($srcHvac['tMaxRun'] ?? null, 10, 180, 45)),
             "tIntervaloMinAr" => (int)round($clampNum($srcHvac['tIntervaloMinAr'] ?? null, 0, 180, 60)),
+            "tEmergDeltaAr" => round($clampNum($srcHvac['tEmergDeltaAr'] ?? null, 0.0, 10.0, 2.0), 1),
+            "tEmergDescansoAr" => (int)round($clampNum($srcHvac['tEmergDescansoAr'] ?? null, 3, 60, 10)),
             "tCorteLuz" => round($clampNum($srcHvac['tCorteLuz'] ?? null, 25.0, 45.0, 34.0), 1),
             "tDeltaExt" => $tDeltaExt,
             "tDeltaSaida" => $tDeltaSaida,

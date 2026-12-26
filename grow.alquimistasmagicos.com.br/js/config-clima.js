@@ -259,6 +259,8 @@ function carregarFormClima() {
     if (document.getElementById('cfgTPosMeta')) document.getElementById('cfgTPosMeta').value = hv.tPosMeta !== undefined ? hv.tPosMeta : 5;
     if (document.getElementById('cfgTMaxRun')) document.getElementById('cfgTMaxRun').value = hv.tMaxRun !== undefined ? hv.tMaxRun : 45;
     if (document.getElementById('cfgTIntervaloMinAr')) document.getElementById('cfgTIntervaloMinAr').value = hv.tIntervaloMinAr !== undefined ? hv.tIntervaloMinAr : 60;
+    if (document.getElementById('cfgTEmergDeltaAr')) document.getElementById('cfgTEmergDeltaAr').value = hv.tEmergDeltaAr !== undefined ? hv.tEmergDeltaAr : 2.0;
+    if (document.getElementById('cfgTEmergDescansoAr')) document.getElementById('cfgTEmergDescansoAr').value = hv.tEmergDescansoAr !== undefined ? hv.tEmergDescansoAr : 10;
     if (document.getElementById('cfgTCorteLuz')) document.getElementById('cfgTCorteLuz').value = hv.tCorteLuz !== undefined ? hv.tCorteLuz : 34.0;
 }
 
@@ -289,6 +291,8 @@ async function salvarFormClima() {
     const tPosMetaVal = Math.round(clampVal(document.getElementById('cfgTPosMeta')?.value ?? 5, 0, 60, 5));
     const tMaxRunVal = Math.round(clampVal(document.getElementById('cfgTMaxRun')?.value ?? 45, 10, 180, 45));
     const tIntervaloMinArVal = Math.round(clampVal(document.getElementById('cfgTIntervaloMinAr')?.value ?? 60, 0, 180, 60));
+    const tEmergDeltaArVal = Math.round(clampVal(document.getElementById('cfgTEmergDeltaAr')?.value ?? 2.0, 0.0, 10.0, 2.0) * 10) / 10;
+    const tEmergDescansoArVal = Math.round(clampVal(document.getElementById('cfgTEmergDescansoAr')?.value ?? 10, 3, 60, 10));
     const tCorteLuzVal = Math.round(clampVal(document.getElementById('cfgTCorteLuz')?.value ?? 34.0, 25.0, 45.0, 34.0) * 10) / 10;
 
     document.getElementById('cfgTx').value = tXVal;
@@ -301,6 +305,8 @@ async function salvarFormClima() {
     if (document.getElementById('cfgTPosMeta')) document.getElementById('cfgTPosMeta').value = tPosMetaVal;
     if (document.getElementById('cfgTMaxRun')) document.getElementById('cfgTMaxRun').value = tMaxRunVal;
     if (document.getElementById('cfgTIntervaloMinAr')) document.getElementById('cfgTIntervaloMinAr').value = tIntervaloMinArVal;
+    if (document.getElementById('cfgTEmergDeltaAr')) document.getElementById('cfgTEmergDeltaAr').value = tEmergDeltaArVal;
+    if (document.getElementById('cfgTEmergDescansoAr')) document.getElementById('cfgTEmergDescansoAr').value = tEmergDescansoArVal;
     if (document.getElementById('cfgTCorteLuz')) document.getElementById('cfgTCorteLuz').value = tCorteLuzVal;
 
     const vUVal = document.getElementById('cfgVu').checked ? 1 : 0;
@@ -322,6 +328,8 @@ async function salvarFormClima() {
         numEq(prevHvac.tPosMeta, tPosMetaVal, 5) &&
         numEq(prevHvac.tMaxRun, tMaxRunVal, 45) &&
         numEq(prevHvac.tIntervaloMinAr, tIntervaloMinArVal, 60) &&
+        numEq(prevHvac.tEmergDeltaAr, tEmergDeltaArVal, 2.0) &&
+        numEq(prevHvac.tEmergDescansoAr, tEmergDescansoArVal, 10) &&
         numEq(prevHvac.tCorteLuz, tCorteLuzVal, 34.0);
 
     if (semAlteracao) {
@@ -348,6 +356,8 @@ async function salvarFormClima() {
         tPosMeta: tPosMetaVal,
         tMaxRun: tMaxRunVal,
         tIntervaloMinAr: tIntervaloMinArVal,
+        tEmergDeltaAr: tEmergDeltaArVal,
+        tEmergDescansoAr: tEmergDescansoArVal,
         tCorteLuz: tCorteLuzVal
     };
 
