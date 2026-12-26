@@ -298,6 +298,32 @@ async function salvarFormClima() {
     if (document.getElementById('cfgTIntervaloMinAr')) document.getElementById('cfgTIntervaloMinAr').value = tIntervaloMinArVal;
     if (document.getElementById('cfgTCorteLuz')) document.getElementById('cfgTCorteLuz').value = tCorteLuzVal;
 
+    const vUVal = document.getElementById('cfgVu').checked ? 1 : 0;
+    const prevFase = configClimaAnterior[f] || {};
+    const prevHvac = configClimaAnterior.hvac || {};
+    const numEq = (a, b, def) => Math.abs((Number.isFinite(parseFloat(a)) ? parseFloat(a) : def) - b) < 0.001;
+    const semAlteracao =
+        numEq(prevFase.tX, tXVal, defTx) &&
+        numEq(prevFase.uA !== undefined ? prevFase.uA : prevFase.uN, uAlvoVal, defUa) &&
+        numEq(prevFase.eO !== undefined ? prevFase.eO : prevFase.fO, eOVal, defExaust) &&
+        ((prevFase.eV == 1) ? 1 : 0) === eVVal &&
+        numEq(prevFase.vO, vOVal, 1) &&
+        numEq(prevFase.vF, vFVal, 2) &&
+        ((prevFase.vU !== undefined ? (prevFase.vU == 1) : true) ? 1 : 0) === vUVal &&
+        (prevHvac.sensorAr === 'externo' ? 'externo' : 'interno') === sensorArVal &&
+        numEq(prevHvac.tOffsetExt, tOffsetExtVal, -0.2) &&
+        numEq(prevHvac.tCongela, tCongelaVal, 15.0) &&
+        numEq(prevHvac.tHistereseAr, tHistereseArVal, 1.0) &&
+        numEq(prevHvac.tPosMeta, tPosMetaVal, 5) &&
+        numEq(prevHvac.tMaxRun, tMaxRunVal, 45) &&
+        numEq(prevHvac.tIntervaloMinAr, tIntervaloMinArVal, 60) &&
+        numEq(prevHvac.tCorteLuz, tCorteLuzVal, 34.0);
+
+    if (semAlteracao) {
+        mostrarToast('Altere algum valor antes de salvar.', 'info', 3000);
+        return;
+    }
+
     configClima[f].tX = tXVal;
     configClima[f].uA = uAlvoVal;
     configClima[f].uN = uAlvoVal;
@@ -306,7 +332,7 @@ async function salvarFormClima() {
     configClima[f].eV = eVVal;
     configClima[f].vO = vOVal;
     configClima[f].vF = vFVal;
-    configClima[f].vU = document.getElementById('cfgVu').checked ? 1 : 0;
+    configClima[f].vU = vUVal;
 
     configClima.hvac = {
         ...hvacAtual,
