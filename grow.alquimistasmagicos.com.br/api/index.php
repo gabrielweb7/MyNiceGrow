@@ -69,7 +69,8 @@ function versaoNumFirmwareNuvem() {
     ];
     foreach ($candidatos as $arquivo) {
         if (!is_file($arquivo)) continue;
-        $dados = json_decode((string)@file_get_contents($arquivo), true);
+        $rawJson = preg_replace('/^\xEF\xBB\xBF/', '', (string)@file_get_contents($arquivo));
+        $dados = json_decode($rawJson, true);
         if (!is_array($dados) || empty($dados['versao'])) continue;
         if (preg_match('/^v?(\\d+)$/i', trim((string)$dados['versao']), $m)) return (int)$m[1];
     }

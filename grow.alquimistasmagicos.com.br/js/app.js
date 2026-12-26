@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -185,6 +185,8 @@ async function carregarDados(limit, forcarCompleto = false) {
             const fStr = ultimo.fase || '--';
             const elFase = document.getElementById('valFase');
             if (elFase) elFase.textContent = fStr;
+            const cfgFaseBanner = document.getElementById('cfgFaseBanner');
+            if (cfgFaseBanner) cfgFaseBanner.textContent = 'Fase: ' + fStr;
             const fLimpa = fStr.replace(' (DHT OFFLINE)', '').replace('ALERTA: SHT30 OFFLINE', 'Standby');
             atualizarBotoesFase(fLimpa, false);
             fasePendenteAlvo = null;

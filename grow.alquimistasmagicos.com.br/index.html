@@ -21,8 +21,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/tailwind.min.css?v=2.0.0">
-    <link rel="stylesheet" href="css/custom.css?v=2.0.0">
+    <link rel="stylesheet" href="css/tailwind.min.css?v=2.0.1">
+    <link rel="stylesheet" href="css/custom.css?v=2.0.1">
 </head>
 <body class="min-h-screen text-slate-200 font-sans antialiased" style="overflow-x: clip;">
 
@@ -336,7 +336,7 @@
 
         <!-- VIEW 2: CONFIGURAÇÕES (4 ABAS ENXUTAS) -->
         <div id="viewConfig" class="space-y-5 hidden fade-in">
-            <div class="surface-card rounded-2xl p-4 md:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div class="surface-card rounded-2xl p-4 md:p-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 class="text-lg font-bold text-white tracking-tight">Configurações</h2>
@@ -345,9 +345,6 @@
                     </div>
                     <p class="text-xs text-slate-400 mt-1">Ajustes salvos no banco e sincronizados com a placa.</p>
                 </div>
-                <button onclick="navegarView('dashboard')" class="w-full sm:w-auto px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition">
-                    ← Voltar ao Painel
-                </button>
             </div>
 
             <div class="config-layout">
@@ -687,14 +684,14 @@
         <span id="txtGitHash" class="font-mono text-slate-400">v2.0.0</span>
     </footer>
 
-    <script src="js/vendor/charts-bundle.min.js?v=2.0.0" defer></script>
-    <script src="js/state-api.js?v=2.0.0" defer></script>
-    <script src="js/predictor.js?v=2.0.0" defer></script>
-    <script src="js/eventos-reles.js?v=2.0.0" defer></script>
-    <script src="js/telemetry-summary.js?v=2.0.0" defer></script>
-    <script src="js/charts.js?v=2.0.0" defer></script>
-    <script src="js/config-clima.js?v=2.0.0" defer></script>
-    <script src="js/protocols-alerts.js?v=2.0.0" defer></script>
-    <script src="js/app.js?v=2.0.0" defer></script>
+    <script src="js/vendor/charts-bundle.min.js?v=2.0.1" defer></script>
+    <script src="js/state-api.js?v=2.0.1" defer></script>
+    <script src="js/predictor.js?v=2.0.1" defer></script>
+    <script src="js/eventos-reles.js?v=2.0.1" defer></script>
+    <script src="js/telemetry-summary.js?v=2.0.1" defer></script>
+    <script src="js/charts.js?v=2.0.1" defer></script>
+    <script src="js/config-clima.js?v=2.0.1" defer></script>
+    <script src="js/protocols-alerts.js?v=2.0.1" defer></script>
+    <script src="js/app.js?v=2.0.1" defer></script>
 </body>
 </html>

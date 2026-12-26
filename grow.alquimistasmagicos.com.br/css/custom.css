@@ -251,7 +251,7 @@ body {
 @media (min-width: 1024px) {
     .config-layout { grid-template-columns: 224px minmax(0, 1fr); gap: 1.25rem; }
     .config-nav { position: sticky; top: 5rem; flex-direction: column; }
-    .config-nav > button { justify-content: flex-start; }
+    .config-nav > button { flex: 0 0 auto; justify-content: flex-start; }
 }
 @media (min-width: 1280px) {
     .config-layout { grid-template-columns: 236px minmax(0, 1fr); }

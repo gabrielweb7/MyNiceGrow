@@ -445,8 +445,9 @@ function atualizarCoresDinamicas(ti, ui, te, faseOpt) {
 }
 
 function formatarDataFW(ts) {
-    if (!ts || ts === '0' || ts === 0) return 'Desconhecida';
-    return new Date(parseInt(ts, 10) * 1000).toLocaleString('pt-BR');
+    const n = parseInt(ts, 10);
+    if (!Number.isFinite(n) || n < 1577836800) return '';
+    return new Date(n * 1000).toLocaleString('pt-BR');
 }
 
 function navegarView(view) {

@@ -328,8 +328,18 @@ let ultimoDisparoAlerta = {
     placaOffline: 0
 };
 
+let audioDesbloqueado = false;
+function desbloquearAudioGesto() {
+    audioDesbloqueado = true;
+    if (window._growAudioCtx && window._growAudioCtx.state === 'suspended') {
+        window._growAudioCtx.resume().catch(() => {});
+    }
+}
+window.addEventListener('pointerdown', desbloquearAudioGesto, { once: true, passive: true });
+window.addEventListener('keydown', desbloquearAudioGesto, { once: true, passive: true });
+
 function tocarBipeAlerta(tipo = 'alerta', forcar = false) {
-    if (!forcar && !notificacoesAtivas) return;
+    if (!forcar && (!notificacoesAtivas || !audioDesbloqueado)) return;
     try {
         const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtxClass) return;
@@ -337,7 +347,7 @@ function tocarBipeAlerta(tipo = 'alerta', forcar = false) {
             window._growAudioCtx = new AudioCtxClass();
         }
         const audioCtx = window._growAudioCtx;
-        if (audioCtx.state === 'suspended') audioCtx.resume();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.connect(gain);
