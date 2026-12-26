@@ -233,8 +233,8 @@ function calcularProjecaoTermica({
             if (tExtItem > maxNonAcTe) maxNonAcTe = tExtItem;
 
             const minsDesdeOff = ultimoDesligamentoTs > 0 ? ((tsItem - ultimoDesligamentoTs) / 60000) : 999;
-            const quaseEstavel = (dTeDtCur !== null && Math.abs(dTeDtCur) < 0.035 && minsDesdeOff >= 15);
-            if (minsDesdeOff >= 18 || quaseEstavel) {
+            const quaseEstavel = (dTeDtCur !== null && Math.abs(dTeDtCur) < 0.035 && minsDesdeOff >= 25);
+            if (minsDesdeOff >= 28 || quaseEstavel) {
                 if (mHistCur) {
                     const hLoc = new Date(tsItem).getHours();
                     const ageH = Math.max(0, (maxTs - tsItem) / 3600000);
@@ -338,12 +338,14 @@ function calcularProjecaoTermica({
     if (tEqNewton !== null) {
         tRoomNatNow = 0.65 * tRoomNatNow + 0.35 * tEqNewton;
     }
+    const minsDesdeUltimoOffAgora = (!lastArOn && ultimoDesligamentoTs > 0) ? ((maxTs - ultimoDesligamentoTs) / 60000) : 999;
     if (!lastArOn && lastTe !== null) {
         if (slopeExtPerMin > 0.015) {
-            const extraSlope = Math.min(1.2, slopeExtPerMin * 6.0);
+            const extraSlope = Math.min(1.4, slopeExtPerMin * 6.0);
             tRoomNatNow = Math.max(tRoomNatNow, lastTe + extraSlope);
-        } else {
-            tRoomNatNow = 0.55 * lastTe + 0.45 * tRoomNatNow;
+        } else if (minsDesdeUltimoOffAgora >= 35) {
+            // Só ancora no valor atual quando a sala já saiu da recuperação fria pós-AC
+            tRoomNatNow = 0.50 * lastTe + 0.50 * tRoomNatNow;
         }
     }
 
@@ -626,11 +628,13 @@ function calcularProjecaoTermica({
             const rateRoom = pesoFast * kRoomReboundFast + (1 - pesoFast) * kRoomDriftSlow;
             const dRoomPhys = (tRoomEqSim - tExtSim) * (1 - Math.exp(-rateRoom * subDtMin));
             const elapsedExtMin = (t - maxTs) / 60000;
+            const recemDesligadoAc = (minsDesdeOffSim <= 25 && tExtSim < tRoomEqSim - 0.15);
+            const slopeExtSegura = recemDesligadoAc ? Math.max(0, slopeExtPerMin) : slopeExtPerMin;
             const wExtSlope = (!lastArOn && simArUltimoDesligTs === (ultimoDesligamentoTs || 0) && elapsedExtMin <= 12)
                 ? Math.max(0, 1 - (elapsedExtMin / 12))
                 : 0;
-            const dRoomSlope = Math.max(-0.10, Math.min(0.25, slopeExtPerMin)) * subDtMin;
-            const dRoomStep = (wExtSlope > 0 && slopeExtPerMin !== 0)
+            const dRoomSlope = Math.max(-0.10, Math.min(0.25, slopeExtSegura)) * subDtMin;
+            const dRoomStep = (wExtSlope > 0 && slopeExtSegura !== 0)
                 ? (wExtSlope * dRoomSlope + (1 - wExtSlope) * dRoomPhys)
                 : dRoomPhys;
             tExtSim += dRoomStep;
@@ -826,11 +830,15 @@ function calcularProjecaoTermica({
     }
 
     // Alimenta o badge de status do AC e o Radar Meteorológico/Simulação do Dia
+    const descansoMinEfetivo = Math.max(3, tIntervaloMinAr);
+    const tDescansoLivre = (!lastArOn && ultimoDesligamentoTs > 0) ? (ultimoDesligamentoTs + descansoMinEfetivo * 60000) : 0;
     const previsaoAr = {
         ativo: (lastArOn || !!primeiroAcTrigger),
         sempreOn: (arState === 1),
         tMeta,
         lastTi,
+        descansoMin: tIntervaloMinAr,
+        tDescansoLivre: (tDescansoLivre > maxTs) ? tDescansoLivre : null,
         slopePerHour: slopePerMin * 60,
         restanteMin: (lastArOn && primeiroAcDesligaTs) ? Math.max(1, Math.round((primeiroAcDesligaTs - maxTs) / 60000)) : null,
         tDesliga: (lastArOn && primeiroAcDesligaTs) ? primeiroAcDesligaTs : null,
@@ -856,7 +864,10 @@ function calcularProjecaoTermica({
             resumoSimTxt = `Próx. 10h: AC ativo até ~${minTempPrimeiroCiclo.toFixed(1)}°C · máx ~${maxTempIntPrev.toFixed(1)}°C`;
         } else if (primeiroAcTrigger) {
             const horaAc = new Date(primeiroAcTrigger).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · AC previsto ~${horaAc} (${qtdCiclosAcPrev}x)`;
+            const pausaInfo = (previsaoAr.tDescansoLivre)
+                ? ` · pausa mín. até ~${new Date(previsaoAr.tDescansoLivre).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                : '';
+            resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · AC ~${horaAc} (${qtdCiclosAcPrev}x)${pausaInfo}`;
         } else {
             resumoSimTxt = `Próx. 10h: máx ~${maxTempIntPrev.toFixed(1)}°C · sem AC previsto`;
         }

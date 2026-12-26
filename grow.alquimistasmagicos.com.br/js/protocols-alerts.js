@@ -229,6 +229,12 @@ function atualizarTimersProtocolo() {
             const segFalta = Math.max(0, Math.round((pAr.tTrigger - Date.now()) / 1000));
             const horaPrev = new Date(pAr.tTrigger).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
             elArPrev.textContent = segFalta <= 60 ? `AC iminente (~${horaPrev})` : `Próx. AC em ~${formatarMinSeg(segFalta)}`;
+            if (pAr.tDescansoLivre) {
+                const hLivre = new Date(pAr.tDescansoLivre).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                elArPrev.title = `Pausa mínima de ${pAr.descansoMin}m termina ~${hLivre}; AC liga quando a meta ${pAr.tMeta.toFixed(1)}°C for atingida.`;
+            } else {
+                elArPrev.title = `Pausa mínima já liberada; aguardando atingir meta ${pAr.tMeta.toFixed(1)}°C.`;
+            }
         } else if (pAr.status === 'perto_estavel') {
             elArPrev.textContent = `AC em alerta (meta ${pAr.tMeta.toFixed(1)}°C)`;
         } else {

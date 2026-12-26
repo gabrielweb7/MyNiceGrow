@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.2.2';
 const _splashStartTs = Date.now();
 let _splashFechado = false;
 
