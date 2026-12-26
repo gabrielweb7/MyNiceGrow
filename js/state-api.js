@@ -178,7 +178,6 @@ function interpolarClimaEm(tsMs, hintIdx = 0) {
 
 function atualizarRadarClimaUI(simResumo = null) {
     const bar = document.getElementById('climaRadarBar');
-    const elCidade = document.getElementById('climaResumoCidade');
     const elAviso = document.getElementById('climaBadgeAviso');
     const elSim = document.getElementById('climaBadgeSimulacao');
     if (!bar) return;
@@ -194,11 +193,14 @@ function atualizarRadarClimaUI(simResumo = null) {
         const tMin = meteo.daily?.temperature_2m_min?.[0];
         const tMax = meteo.daily?.temperature_2m_max?.[0];
 
-        if (elCidade) {
-            const faixa = (tMin != null && tMax != null) ? ` ${Number(tMin).toFixed(0)}°/${Number(tMax).toFixed(0)}°` : '';
-            const tempAgoraRua = atual ? ` · ${atual.tRua.toFixed(1)}°C` : '';
-            elCidade.textContent = `${METEO_COORDS.nome}: ${wInfo.desc}${tempAgoraRua}${faixa}`;
-        }
+        const elCidTemp = document.getElementById('valCidadeTemp');
+        const elCidHum = document.getElementById('valCidadeHum');
+        const elCidFaixa = document.getElementById('valCidadeFaixa');
+        const cardCidade = document.getElementById('cardCidade');
+        if (elCidTemp) elCidTemp.textContent = (atual && Number.isFinite(atual.tRua)) ? `${atual.tRua.toFixed(1)} °C` : '-- °C';
+        if (elCidHum) elCidHum.textContent = (atual && Number.isFinite(atual.hRua)) ? `Umidade: ${atual.hRua.toFixed(0)}%` : 'Umidade: --%';
+        if (elCidFaixa) elCidFaixa.textContent = (tMin != null && tMax != null) ? `· ${Number(tMin).toFixed(0)}°/${Number(tMax).toFixed(0)}°` : '';
+        if (cardCidade) cardCidade.title = `${METEO_COORDS.nome}, MS: ${wInfo.desc}`;
 
         if (elAviso) {
             const fim12h = agora + (12 * 3600 * 1000);

@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -136,38 +136,16 @@ async function carregarDados(limit, forcarCompleto = false) {
         }
         document.getElementById('valUe').textContent = Number.isFinite(ue) ? `Umidade sala: ${ue.toFixed(0)}%` : 'Umidade sala: --';
 
-        // Ponto de Orvalho no card de Umidade
+        // Ponto de Orvalho no card de Umidade (e VPD discreto no tooltip)
         const elPo = document.getElementById('valPontoOrvalho');
         if (elPo) {
             const po = calcularPontoOrvalho(ti, ui);
             elPo.textContent = po !== null ? `Orvalho ${po.toFixed(1)}°C` : 'Orvalho --';
         }
-
-        // VPD (kPa) — novo card principal
-        const cardVpd = document.getElementById('cardVpd');
-        const valVpd = document.getElementById('valVpd');
-        const vpdFaixa = document.getElementById('vpdFaixa');
+        const cardUi = document.getElementById('cardUi');
         const vpd = calcularVpd(ti, ui);
-        if (valVpd && vpdFaixa && cardVpd) {
-            if (vpd !== null) {
-                valVpd.textContent = `${vpd.toFixed(2)} kPa`;
-                if (vpd < 0.15) {
-                    vpdFaixa.textContent = 'Estagnado (alta condensação)';
-                    cardVpd.className = 'kpi-card surface-card rounded-xl p-4 kpi-sky';
-                    valVpd.className = 'text-2xl md:text-3xl font-extrabold tabular-nums text-sky-300';
-                } else if (vpd <= 0.45) {
-                    vpdFaixa.textContent = 'Faixa ideal de cultivo';
-                    cardVpd.className = 'kpi-card surface-card rounded-xl p-4 kpi-vpd';
-                    valVpd.className = 'text-2xl md:text-3xl font-extrabold tabular-nums text-emerald-400';
-                } else {
-                    vpdFaixa.textContent = 'Ambiente seco';
-                    cardVpd.className = 'kpi-card surface-card rounded-xl p-4 kpi-warn';
-                    valVpd.className = 'text-2xl md:text-3xl font-extrabold tabular-nums text-amber-400';
-                }
-            } else {
-                valVpd.textContent = '-- kPa';
-                vpdFaixa.textContent = 'Aguardando leitura';
-            }
+        if (cardUi) {
+            cardUi.title = vpd !== null ? `VPD: ${vpd.toFixed(2)} kPa` : 'Aguardando leitura';
         }
 
         window.ultimoRegistroRecebido = ultimo;

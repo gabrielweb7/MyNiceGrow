@@ -79,6 +79,7 @@ header, #mobileBottomNav {
 .kpi-hum   { --kpi-accent: var(--accent-hum); }
 .kpi-vpd   { --kpi-accent: var(--accent-brand); }
 .kpi-room  { --kpi-accent: var(--accent-room); }
+.kpi-city  { --kpi-accent: #818cf8; }
 .kpi-warn  { --kpi-accent: var(--accent-warn); }
 .kpi-err   { --kpi-accent: var(--accent-err); }
 .kpi-sky   { --kpi-accent: var(--accent-hum); }

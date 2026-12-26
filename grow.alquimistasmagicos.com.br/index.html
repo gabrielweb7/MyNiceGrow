@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <meta name="format-detection" content="telephone=no">
-    <link rel="stylesheet" href="css/tailwind.min.css?v=2.0.2">
-    <link rel="stylesheet" href="css/custom.css?v=2.0.2">
+    <link rel="stylesheet" href="css/tailwind.min.css?v=2.0.3">
+    <link rel="stylesheet" href="css/custom.css?v=2.0.3">
 </head>
 <body class="min-h-screen text-slate-200 font-sans antialiased" style="overflow-x: clip;">
 
@@ -99,7 +99,6 @@
                     <span class="text-slate-700">•</span>
                     <span id="iaProximaLuz" class="text-yellow-300/90 font-medium">--</span>
                     <div id="climaRadarBar" class="hidden sm:ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                        <span id="climaResumoCidade">--</span>
                         <span id="climaBadgeAviso" class="hidden">--</span>
                         <span id="climaBadgeSimulacao" class="hidden text-slate-300 font-medium">--</span>
                     </div>
@@ -126,15 +125,6 @@
                     <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 leading-snug flex flex-wrap gap-x-1.5"><span id="minMaxHum">Mín -- · Máx --</span><span id="valPontoOrvalho" class="text-slate-400">Orvalho --</span></p>
                 </div>
 
-                <div id="cardVpd" class="kpi-card surface-card rounded-xl p-3 sm:p-4 kpi-vpd">
-                    <div class="flex items-center justify-between gap-1 mb-1.5 sm:mb-2">
-                        <span class="text-[10px] sm:text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">VPD</span>
-                        <svg class="svg-ico text-emerald-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13h4l3-7 4 12 3-5h4"/></svg>
-                    </div>
-                    <p class="text-xl sm:text-2xl md:text-3xl font-extrabold tabular-nums text-emerald-400 leading-tight" id="valVpd">-- kPa</p>
-                    <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 leading-snug" id="vpdFaixa">Faixa ideal: 0.15–0.45</p>
-                </div>
-
                 <div id="cardTe" class="kpi-card surface-card rounded-xl p-3 sm:p-4 kpi-room" title="Passe o mouse para ver leitura bruta e offset">
                     <div class="flex items-center justify-between gap-1 mb-1.5 sm:mb-2">
                         <span class="text-[10px] sm:text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">Temp. Sala</span>
@@ -142,6 +132,15 @@
                     </div>
                     <p class="text-xl sm:text-2xl md:text-3xl font-extrabold tabular-nums text-rose-300 leading-tight" id="valTe">--</p>
                     <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 leading-snug" id="valUe">Umidade sala: --</p>
+                </div>
+
+                <div id="cardCidade" class="kpi-card surface-card rounded-xl p-3 sm:p-4 kpi-city" title="Previsão meteorológica local (Open-Meteo)">
+                    <div class="flex items-center justify-between gap-1 mb-1.5 sm:mb-2">
+                        <span class="text-[10px] sm:text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">Campo Grande, MS</span>
+                        <svg class="svg-ico text-indigo-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1.5M18.364 5.636l-1.06 1.06M21 12h-1.5M4.5 12H3m3.343-5.657l-1.06-1.06M16 14a4 4 0 00-7.746-1.363A3 3 0 009 18.5h7a2.5 2.5 0 000-5z"/></svg>
+                    </div>
+                    <p class="text-xl sm:text-2xl md:text-3xl font-extrabold tabular-nums text-indigo-300 leading-tight" id="valCidadeTemp">--</p>
+                    <p class="text-[10px] sm:text-[11px] text-slate-500 mt-1 leading-snug flex flex-wrap gap-x-1.5"><span id="valCidadeHum">Umidade: --%</span><span id="valCidadeFaixa" class="text-slate-400"></span></p>
                 </div>
             </section>
 
@@ -682,17 +681,17 @@
     <footer class="text-center text-[11px] text-slate-500 pt-5 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:pb-6 border-t border-slate-800/60 flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-3">
         <span>Grow do Txai · Atualização em tempo real (3 s)</span>
         <span class="hidden sm:inline text-slate-700">•</span>
-        <span id="txtGitHash" class="font-mono text-slate-400">v2.0.2</span>
+        <span id="txtGitHash" class="font-mono text-slate-400">v2.0.3</span>
     </footer>
 
-    <script src="js/vendor/charts-bundle.min.js?v=2.0.2" defer></script>
-    <script src="js/state-api.js?v=2.0.2" defer></script>
-    <script src="js/predictor.js?v=2.0.2" defer></script>
-    <script src="js/eventos-reles.js?v=2.0.2" defer></script>
-    <script src="js/telemetry-summary.js?v=2.0.2" defer></script>
-    <script src="js/charts.js?v=2.0.2" defer></script>
-    <script src="js/config-clima.js?v=2.0.2" defer></script>
-    <script src="js/protocols-alerts.js?v=2.0.2" defer></script>
-    <script src="js/app.js?v=2.0.2" defer></script>
+    <script src="js/vendor/charts-bundle.min.js?v=2.0.3" defer></script>
+    <script src="js/state-api.js?v=2.0.3" defer></script>
+    <script src="js/predictor.js?v=2.0.3" defer></script>
+    <script src="js/eventos-reles.js?v=2.0.3" defer></script>
+    <script src="js/telemetry-summary.js?v=2.0.3" defer></script>
+    <script src="js/charts.js?v=2.0.3" defer></script>
+    <script src="js/config-clima.js?v=2.0.3" defer></script>
+    <script src="js/protocols-alerts.js?v=2.0.3" defer></script>
+    <script src="js/app.js?v=2.0.3" defer></script>
 </body>
 </html>
