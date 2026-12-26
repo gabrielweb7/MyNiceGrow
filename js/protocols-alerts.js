@@ -208,6 +208,14 @@ function atualizarTimersProtocolo() {
         else if (rVento === 1 || rUmid === 1) elProx.textContent = `Brisa (${vOn}m) → Pausa (${vOff}m) → Exaust (${exaustMin}m)`;
         else elProx.textContent = `Pausa (${vOff}m) → Exaust (${exaustMin}m)`;
     }
+    const manCiclo = [];
+    if (umidState === 1) manCiclo.push('Umid ON');
+    else if (umidState === 2) manCiclo.push('Umid OFF');
+    if (ventoState === 1) manCiclo.push('Vento ON');
+    else if (ventoState === 2) manCiclo.push('Vento OFF');
+    if (exaustState === 1) manCiclo.push('Exaust ON');
+    else if (exaustState === 2) manCiclo.push('Exaust OFF');
+    if (manCiclo.length > 0) elProx.textContent = `Manual: ${manCiclo.join(' · ')}`;
 
     if (elArPrev) {
         const pAr = window.previsaoArInfo;

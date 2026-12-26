@@ -621,7 +621,7 @@ function renderizarInfoFase(faseNome, isPendente = false) {
     switch (faseNome) {
         case 'Standby':
             txt = 'Relés automáticos desligados';
-            desc = 'Repouso absoluto para higienização e manutenção da estufa. Apenas overrides manuais de Luz ou AC atuam.';
+            desc = 'Repouso absoluto para higienização e manutenção da estufa. Apenas relés em modo manual atuam.';
             break;
         case 'Pinagem':
             txt = fmt(configClima['1']);

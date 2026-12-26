@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v477 (Modo manual AUTO/ON/OFF para todos os 5 relés)
+//  Versão Atual: v478 (Troca imediata ao retornar relés para modo AUTO)
 // ============================================================
 
-#define FW_VERSION 477
+#define FW_VERSION 478
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -927,6 +927,7 @@ void enviarNuvem(unsigned long agora) {
             prefs.begin("grow", false);
             prefs.putInt("modoLuz", (int)modoLuz);
             prefs.end();
+            bypassDwellFase = true;
           }
           recalcularMotorImediato = true;
         }
@@ -964,6 +965,7 @@ void enviarNuvem(unsigned long agora) {
             prefs.begin("grow", false);
             prefs.putInt(chaveNvs, v);
             prefs.end();
+            bypassDwellFase = true;
             Serial.printf("📥 COMANDO NUVEM: %s -> %s\n", nome, v == 0 ? "AUTO" : (v == 1 ? "MANUAL ON" : "MANUAL OFF"));
           }
           recalcularMotorImediato = true;
@@ -1932,18 +1934,22 @@ void webApiCmd() {
     if (comando == "luz" && (int)modoLuz != modo) {
       modoLuz = (ModoLuz)modo;
       prefs.putInt("modoLuz", modo);
+      bypassDwellFase = true;
     } else if (comando == "ar" && (int)modoAr != modo) {
       modoAr = (ModoAr)modo;
       prefs.putInt("modoAr", modo);
     } else if (comando == "umid" && (int)modoUmid != modo) {
       modoUmid = (ModoRele)modo;
       prefs.putInt("modoUmid", modo);
+      bypassDwellFase = true;
     } else if (comando == "vento" && (int)modoVento != modo) {
       modoVento = (ModoRele)modo;
       prefs.putInt("modoVento", modo);
+      bypassDwellFase = true;
     } else if (comando == "exaust" && (int)modoExaust != modo) {
       modoExaust = (ModoRele)modo;
       prefs.putInt("modoExaust", modo);
+      bypassDwellFase = true;
     }
     prefs.end();
   } else {

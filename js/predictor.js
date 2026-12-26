@@ -665,21 +665,19 @@ function calcularProjecaoTermica({
             simEtapaIdadeMin = Math.max(0, (t - simInicioEtapaTs) / 60000);
         }
         const isFaeProgOn = simEtapaCiclo === CICLO_FANTASMA_EXAUST && cicloExaustMin > 0;
-        if (isFaeProgOn && simFaeStartTs < 0) simFaeStartTs = t;
-        const isExaustOn = isFaeProgOn;
-        if (isFaeProgOn && !simPrevExaustOn && !simArOn) {
+        const isExaustOn = exaustState === 1 ? true : (exaustState === 2 ? false : isFaeProgOn);
+        if (isExaustOn && !simPrevExaustOn && !simArOn) {
             simFaeStartTs = t;
         }
-        simPrevExaustOn = isFaeProgOn;
+        simPrevExaustOn = isExaustOn;
 
-        // Ventilador e névoa só operam no pulso interno. A pausa configurada
-        // permanece realmente parada, mesmo se a umidade simulada cair.
+        // Ventilador e névoa só operam no pulso interno (salvo override manual).
+        // A pausa configurada permanece realmente parada, mesmo se a umidade simulada cair.
         const isVentoProgOn = simEtapaCiclo === CICLO_FANTASMA_VENTO && cicloVentoOnMin > 0;
-        let isVentoOn = isVentoProgOn || (isExaustOn && exaustorComVento);
+        let isVentoOn = ventoState === 1 ? true : (ventoState === 2 ? false : (isVentoProgOn || (isFaeProgOn && exaustorComVento)));
 
-        // A névoa acompanha apenas o pulso interno selecionado. A pausa fica
-        // desligada e não é furada por uma segunda demanda independente.
-        const isUmidOn = !!cfgProj && cfgProj.vU == 1 && isVentoProgOn;
+        // A névoa acompanha apenas o pulso interno selecionado (salvo override manual).
+        const isUmidOn = umidState === 1 ? true : (umidState === 2 ? false : (!!cfgProj && cfgProj.vU == 1 && isVentoProgOn));
 
         // Dinâmica da umidade calibrada pelo histórico real do grow
         if (isExaustOn) {
