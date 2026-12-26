@@ -10,7 +10,7 @@
     <meta property="og:url" content="https://grow.alquimistasmagicos.com.br/">
     <meta property="og:type" content="website">
     <meta name="description" content="Painel de controle IoT em tempo real para estufa de cultivo micológico.">
-    <link rel="icon" type="image/png" href="img/logo-gnomo.png?v=2.2.3">
+    <link rel="icon" type="image/png" href="img/logo-gnomo.png?v=2.2.4">
     <link rel="manifest" href="manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,8 +22,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <meta name="format-detection" content="telephone=no">
-    <link rel="stylesheet" href="css/tailwind.min.css?v=2.2.3">
-    <link rel="stylesheet" href="css/custom.css?v=2.2.3">
+    <link rel="stylesheet" href="css/tailwind.min.css?v=2.2.4">
+    <link rel="stylesheet" href="css/custom.css?v=2.2.4">
 </head>
 <body class="min-h-screen text-slate-200 font-sans antialiased" style="overflow-x: clip;">
 
@@ -33,7 +33,7 @@
     <!-- SPLASH LOADER (AVATAR DO GNOMO) -->
     <div id="growSplash" role="status" aria-live="polite" aria-label="Carregando Grow Esp32">
         <div class="splash-gnome-wrap">
-            <img src="img/logo-gnomo.png?v=2.2.3" alt="Grow Esp32" width="96" height="96" class="splash-gnome">
+            <img src="img/logo-gnomo.png?v=2.2.4" alt="Grow Esp32" width="96" height="96" class="splash-gnome">
         </div>
         <span class="splash-title">Grow Esp32</span>
         <span class="splash-sub" id="splashStatusText">Conectando à estufa...</span>
@@ -45,7 +45,7 @@
         <div class="max-w-7xl mx-auto flex justify-between items-center gap-2 sm:gap-3">
             <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <button id="headerLogoBtn" type="button" onclick="navegarView('dashboard')" class="flex items-center gap-2 text-left shrink-0" title="Ir para o Painel">
-                    <img src="img/logo-gnomo.png?v=2.2.3" alt="Grow Esp32" width="36" height="36" class="w-9 h-9 object-contain shrink-0">
+                    <img src="img/logo-gnomo.png?v=2.2.4" alt="Grow Esp32" width="36" height="36" class="w-9 h-9 object-contain shrink-0">
                     <span class="text-sm sm:text-base font-bold text-slate-100 tracking-tight leading-none">Grow Esp32</span>
                 </button>
                 <div id="statusDot" class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-semibold shrink-0">
@@ -234,11 +234,7 @@
 
             <!-- 4. ÁREA DE GRÁFICOS (SELETOR DE PERÍODO/ZOOM UNIFICADO) -->
             <div id="chartsZoneWrapper" class="space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Histórico e Previsão</h2>
-                        <span id="deltaTemp24h" class="text-[10px] font-semibold text-slate-400 bg-slate-900 px-2 py-0.5 rounded-full border border-slate-800">Δ --</span>
-                    </div>
+                <div class="flex flex-wrap items-center justify-end gap-2">
                     <div class="seg-group grid grid-cols-4 sm:inline-flex w-full sm:w-auto">
                         <button id="btnRange3h" onclick="zoomManualUsuario = false; if (limitAtual !== 1440) { filtrar(1440); } else { aplicarZoom3Horas(); }" class="btn-filter active min-h-[38px] sm:min-h-0 px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-center truncate">3h Agora</button>
                         <button id="btnZoomFuturo" onclick="if (limitAtual !== 1440) { limitAtual = 1440; carregarDados(1440, true).then(aplicarZoomRestoDoDia); } else { aplicarZoomRestoDoDia(); }" class="btn-filter min-h-[38px] sm:min-h-0 px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-semibold text-center truncate">Resto dia</button>
@@ -711,14 +707,14 @@
         <span id="txtGitHash" class="font-mono text-slate-400">v2.2.2</span>
     </footer>
 
-    <script src="js/vendor/charts-bundle.min.js?v=2.2.3" defer></script>
-    <script src="js/state-api.js?v=2.2.3" defer></script>
-    <script src="js/predictor.js?v=2.2.3" defer></script>
-    <script src="js/eventos-reles.js?v=2.2.3" defer></script>
-    <script src="js/telemetry-summary.js?v=2.2.3" defer></script>
-    <script src="js/charts.js?v=2.2.3" defer></script>
-    <script src="js/config-clima.js?v=2.2.3" defer></script>
-    <script src="js/protocols-alerts.js?v=2.2.3" defer></script>
-    <script src="js/app.js?v=2.2.3" defer></script>
+    <script src="js/vendor/charts-bundle.min.js?v=2.2.4" defer></script>
+    <script src="js/state-api.js?v=2.2.4" defer></script>
+    <script src="js/predictor.js?v=2.2.4" defer></script>
+    <script src="js/eventos-reles.js?v=2.2.4" defer></script>
+    <script src="js/telemetry-summary.js?v=2.2.4" defer></script>
+    <script src="js/charts.js?v=2.2.4" defer></script>
+    <script src="js/config-clima.js?v=2.2.4" defer></script>
+    <script src="js/protocols-alerts.js?v=2.2.4" defer></script>
+    <script src="js/app.js?v=2.2.4" defer></script>
 </body>
 </html>

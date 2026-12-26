@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.2.3';
+const APP_VERSION = '2.2.4';
 const _splashStartTs = Date.now();
 let _splashFechado = false;
 
@@ -285,7 +285,6 @@ async function carregarDados(limit, forcarCompleto = false) {
         window.ultimoRegistroRecebido = ultimo;
         window.dadosTelemetriaAtuais = data;
         atualizarTimersProtocolo();
-        calcularResumoAtividades(data);
 
         const cfgHash = configClima ? JSON.stringify(configClima) : '';
         const chaveDados = `${ultimo.id}_${ultimo.timestamp}_${ultimo.fase}_${ultimo.rele_luz}_${ultimo.rele_umid}_${ultimo.rele_vento}_${ultimo.rele_exaust}_${ultimo.rele_ar}_${data.length}_${limit}_${arState}_${luzState}_${umidState}_${ventoState}_${exaustState}_${cfgHash}`;

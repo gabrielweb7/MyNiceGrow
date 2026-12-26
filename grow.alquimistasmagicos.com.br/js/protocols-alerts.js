@@ -263,38 +263,6 @@ function atualizarTimersProtocolo() {
 }
 
 // =======================================================
-// OSCILAÇÃO TÉRMICA 24H (CONSOLIDADO COM TIMELINE)
-// =======================================================
-function calcularResumoAtividades(data) {
-    if (!data || data.length === 0) return;
-    const limite = (Date.now() / 1000) - 86400;
-    let minT = Infinity, maxT = -Infinity;
-    for (let i = 0; i < data.length; i++) {
-        const ts = Number(data[i].unix_ts) || (Date.parse(String(data[i].timestamp || '').replace(' ', 'T')) / 1000);
-        if (!Number.isFinite(ts) || ts < limite) continue;
-        const t = parseFloat(data[i].temp_int);
-        if (Number.isFinite(t) && t > -40 && t < 60) {
-            if (t < minT) minT = t;
-            if (t > maxT) maxT = t;
-        }
-    }
-    const elDelta = document.getElementById('deltaTemp24h');
-    if (elDelta) {
-        if (minT !== Infinity && maxT !== -Infinity) {
-            const delta = maxT - minT;
-            elDelta.textContent = `Δ ${delta.toFixed(1)}°C (${minT.toFixed(1)}–${maxT.toFixed(1)}°)`;
-            elDelta.className = delta <= 2.5
-                ? 'text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/25'
-                : (delta <= 4.0
-                    ? 'text-[10px] font-semibold text-amber-300 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/25'
-                    : 'text-[10px] font-semibold text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/25');
-        } else {
-            elDelta.textContent = 'Δ --';
-        }
-    }
-}
-
-// =======================================================
 // EXPORTAÇÃO CSV (VPD, PO, TEMP EXT CORRIGIDA & BRUTA)
 // =======================================================
 function exportarCSV() {
