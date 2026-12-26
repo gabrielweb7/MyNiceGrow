@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;

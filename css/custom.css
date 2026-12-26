@@ -1,8 +1,9 @@
 ﻿/* ========================================================
-   GROW DO TXAI — DESIGN SYSTEM & SEMANTIC THEME (v2.0.0)
+   GROW DO TXAI — DESIGN SYSTEM & SEMANTIC THEME (v2.0.2)
    1 cor = 1 grandeza física em todo o ecossistema
    ======================================================== */
 :root {
+    color-scheme: dark;
     --bg-base: #070b12;
     --bg-card: #0e1626;
     --bg-elevated: #141f35;
@@ -20,7 +21,18 @@
     --accent-err: #f43f5e;
 }
 
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+    background-color: var(--bg-base);
+}
+
 body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     background: radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.06), transparent 42%),
                 radial-gradient(circle at 86% 8%, rgba(56, 189, 248, 0.05), transparent 38%),
                 var(--bg-base);
@@ -32,6 +44,12 @@ body {
     background: rgba(14, 22, 38, 0.90);
     border: 1px solid var(--border-subtle);
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+}
+
+/* Blur com prefixo -webkit para Safari iOS e navegadores WebKit */
+header, #mobileBottomNav {
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
 }
 
 .surface-inner {
@@ -53,7 +71,9 @@ body {
     background: var(--kpi-accent, #334155);
     opacity: 0.9;
 }
-.kpi-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+@media (hover: hover) and (pointer: fine) {
+    .kpi-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+}
 
 .kpi-temp  { --kpi-accent: var(--accent-temp); }
 .kpi-hum   { --kpi-accent: var(--accent-hum); }
@@ -94,7 +114,10 @@ body {
     border: 1px solid var(--border-subtle);
     transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
 }
-.rele-tile-interactive:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+@media (hover: hover) and (pointer: fine) {
+    .rele-tile-interactive:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+}
+.rele-tile-interactive:active { transform: scale(0.98); }
 .rele-tile-on {
     background: color-mix(in srgb, var(--rele-color, #10b981) 14%, #0f172a);
     border-color: color-mix(in srgb, var(--rele-color, #10b981) 52%, transparent);
@@ -167,17 +190,19 @@ body {
 /* Toasts e Modais internos (substituem alert/confirm/prompt) */
 #growToastContainer {
     position: fixed;
-    right: 1rem;
-    bottom: 5rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(5.2rem + env(safe-area-inset-bottom, 0px));
     z-index: 120;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    max-width: min(360px, calc(100vw - 2rem));
+    max-width: min(380px, calc(100vw - 1.5rem));
+    margin-left: auto;
     pointer-events: none;
 }
 @media (min-width: 640px) {
-    #growToastContainer { bottom: 1.25rem; }
+    #growToastContainer { left: auto; right: 1.25rem; bottom: 1.25rem; }
 }
 .grow-toast {
     pointer-events: auto;
@@ -203,15 +228,18 @@ body {
     inset: 0;
     z-index: 130;
     background: rgba(2, 6, 23, 0.75);
+    -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1rem;
+    padding: max(1rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
 }
 .grow-modal-box {
     width: 100%;
     max-width: 400px;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
     background: #0e1626;
     border: 1px solid rgba(148, 163, 184, 0.26);
     border-radius: 1rem;
@@ -224,19 +252,35 @@ body {
 ::-webkit-scrollbar-track { background: #070b12; }
 ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-.safe-top { padding-top: max(0.6rem, env(safe-area-inset-top)); }
-.safe-bottom { padding-bottom: max(0.45rem, env(safe-area-inset-bottom)); }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.safe-top { padding-top: max(0.6rem, env(safe-area-inset-top, 0px)); }
+.safe-bottom { padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px)); }
 .chart-touch-wrap { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 .chart-touch-wrap canvas { touch-action: pan-y; }
 .svg-ico { width: 1rem; height: 1rem; flex-shrink: 0; }
 .svg-ico-md { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
 
+/* Toque instantâneo (sem delay de double-tap zoom) em controles interativos */
+button, a, summary, select, input, .btn-filter, .btn-fase, .rele-tile, .lane-card, .nav-pill {
+    touch-action: manipulation;
+}
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid rgba(16, 185, 129, 0.75);
+    outline-offset: 2px;
+}
+
+/* Scroll-snap suave nas abas de Configurações no celular */
+.config-nav {
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+.config-nav > button { scroll-snap-align: start; }
+
 /* Grid responsivo de Configurações */
 .config-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; width: 100%; min-width: 0; }
 .config-layout > *, .config-pages, .config-pages > *, .hvac-layout > * { min-width: 0; }
 .config-nav { flex-direction: row; position: relative; top: auto; }
-.config-nav > button { flex: 0 0 auto; }
+.config-nav > button { flex: 0 0 auto; min-height: 40px; }
 .hvac-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; width: 100%; min-width: 0; }
 .hvac-fields, .safety-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 .sensor-offset-card { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
@@ -257,6 +301,20 @@ body {
     .config-layout { grid-template-columns: 236px minmax(0, 1fr); }
     .hvac-layout { grid-template-columns: minmax(0, 1.35fr) minmax(17rem, 0.9fr); gap: 1.25rem; }
     .safety-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Ajuste de altura dos gráficos em celular na horizontal */
+@media (max-height: 520px) and (orientation: landscape) {
+    .chart-h-main { height: 185px !important; }
+    .chart-h-reles { height: 165px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 
 * { -webkit-tap-highlight-color: transparent; }
