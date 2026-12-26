@@ -362,6 +362,7 @@ async function enviarOTA() {
 
     try {
         if (await enviarComando({ ota: 1 })) {
+            const tinhaErroAntes = (window.fwError === '1');
             let segundosRestantes = 45;
             const numAlvo = parseInt((window.vFirmwareNuvem || '').replace(/\D/g, ''), 10) || 0;
             btn.textContent = `Atualizando placa (${segundosRestantes}s)...`;
@@ -375,7 +376,7 @@ async function enviarOTA() {
                     if (res.ok) {
                         const fw = await res.json();
                         const numAtual = parseInt((fw.vFirmware || '').replace(/\D/g, ''), 10) || 0;
-                        if (fw.error === '1' && segundosRestantes < 36) {
+                        if (fw.error === '1' && ((!tinhaErroAntes && segundosRestantes < 36) || segundosRestantes < 0)) {
                             clearInterval(otaPollTimer); otaPollTimer = null;
                             delete btn.dataset.atualizando;
                             window.fwError = '1';
@@ -445,9 +446,9 @@ async function mudarFase(f) {
     if (valFaseEl) valFaseEl.textContent = (mapaReverso[f] || 'Fase ' + f) + '...';
 
     if (f === 0) {
-        setRele('releUmid', 'releUmidStatus', 0);
-        setRele('releVento', 'releVentoStatus', 0);
-        setRele('releExaust', 'releExaustStatus', 0);
+        if (umidState === 0) setRele('releUmid', 'releUmidStatus', 0);
+        if (ventoState === 0) setRele('releVento', 'releVentoStatus', 0);
+        if (exaustState === 0) setRele('releExaust', 'releExaustStatus', 0);
         if (luzState === 0) setRele('releLuz', 'releLuzStatus', 0);
         if (arState === 0) setRele('releAr', 'releArStatus', 0);
     }
@@ -475,7 +476,51 @@ async function mudarFase(f) {
 }
 
 async function ciclarLuz() { await mudarLuz((luzState + 1) % 3); }
+async function ciclarUmid() { await mudarUmid((umidState + 1) % 3); }
+async function ciclarVento() { await mudarVento((ventoState + 1) % 3); }
+async function ciclarExaust() { await mudarExaust((exaustState + 1) % 3); }
 async function ciclarAr() { await mudarAr((arState + 1) % 3); }
+
+async function alterarModoReleGenerico({ param, nome, getState, setState, setPend, releId, statusId, field }, modoDesejado = null) {
+    const prev = getState();
+    const prox = (modoDesejado !== null) ? modoDesejado : ((prev + 1) % 3);
+    setState(prox);
+    setPend(Date.now());
+    const ult = window.ultimoRegistroRecebido;
+    setRele(releId, statusId, prox === 1 ? 1 : (prox === 2 ? 0 : (ult ? parseInt(ult[field] || 0, 10) : 0)));
+    const st = document.getElementById(statusId);
+    if (st) st.textContent = prox === 1 ? 'MANUAL ON...' : (prox === 2 ? 'MANUAL OFF...' : 'AUTO...');
+    if (await enviarComando({ [param]: prox })) {
+        mostrarToast(`Modo de ${nome} enviado à placa.`, 'ok');
+        setTimeout(() => loopDados(1200), 600);
+    } else {
+        setState(prev);
+        setPend(0);
+        setRele(releId, statusId, ult ? parseInt(ult[field] || 0, 10) : 0);
+    }
+}
+
+async function mudarUmid(modoDesejado = null) {
+    await alterarModoReleGenerico({
+        param: 'umid', nome: 'umidificador', field: 'rele_umid',
+        releId: 'releUmid', statusId: 'releUmidStatus',
+        getState: () => umidState, setState: v => { umidState = v; }, setPend: v => { umidPendenteTempo = v; }
+    }, modoDesejado);
+}
+async function mudarVento(modoDesejado = null) {
+    await alterarModoReleGenerico({
+        param: 'vento', nome: 'vento interno', field: 'rele_vento',
+        releId: 'releVento', statusId: 'releVentoStatus',
+        getState: () => ventoState, setState: v => { ventoState = v; }, setPend: v => { ventoPendenteTempo = v; }
+    }, modoDesejado);
+}
+async function mudarExaust(modoDesejado = null) {
+    await alterarModoReleGenerico({
+        param: 'exaust', nome: 'exaustor', field: 'rele_exaust',
+        releId: 'releExaust', statusId: 'releExaustStatus',
+        getState: () => exaustState, setState: v => { exaustState = v; }, setPend: v => { exaustPendenteTempo = v; }
+    }, modoDesejado);
+}
 
 function atualizarBotoesAr(modo) {
     arState = modo;

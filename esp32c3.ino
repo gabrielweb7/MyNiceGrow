@@ -2,10 +2,10 @@
 //  GROW IA - Firmware Inteligente + Nuvem IoT
 //  Placa: ESP32-C3 SuperMini (Produção) / ESP32-S3 Dual-Core
 //  Autor: Gabriel + Antigravity AI
-//  Versão Atual: v476 (Correções de NVS, offline log, SHT30 boot e OTA)
+//  Versão Atual: v477 (Modo manual AUTO/ON/OFF para todos os 5 relés)
 // ============================================================
 
-#define FW_VERSION 476
+#define FW_VERSION 477
 
 #include <Arduino.h>
 #include "regras_operacao.h"
@@ -121,6 +121,9 @@ enum ModoLuz { LUZ_AUTO,
 enum ModoAr { AR_AUTO = 0,
               AR_FORCADA_ON = 1,
               AR_FORCADA_OFF = 2 };
+enum ModoRele { RELE_AUTO = 0,
+                RELE_FORCADA_ON = 1,
+                RELE_FORCADA_OFF = 2 };
 enum StatusSis { SIS_OK,
                  SIS_SEM_WIFI,
                  SIS_ERRO_SENSOR };
@@ -161,6 +164,9 @@ Preferences prefs;
 FaseCultivo faseAtual = FASE_STANDBY;
 ModoLuz modoLuz = LUZ_AUTO;
 ModoAr modoAr = AR_AUTO;
+ModoRele modoUmid = RELE_AUTO;
+ModoRele modoVento = RELE_AUTO;
+ModoRele modoExaust = RELE_AUTO;
 StatusSis statusSis = SIS_SEM_WIFI;
 
 float tempInt = -99.0, humInt = -99.0, tempExt = -99.0, humExt = -99.0;
@@ -551,8 +557,11 @@ void enviarNuvem(unsigned long agora) {
   json += "\"rLuz\":" + String(lastReleLuz ? 1 : 0) + ",";
   json += "\"modoLuz\":" + String((int)modoLuz) + ",";
   json += "\"rUmid\":" + String(lastReleUmidific ? 1 : 0) + ",";
+  json += "\"modoUmid\":" + String((int)modoUmid) + ",";
   json += "\"rVento\":" + String(lastReleVento ? 1 : 0) + ",";
+  json += "\"modoVento\":" + String((int)modoVento) + ",";
   json += "\"rExaust\":" + String(lastReleExaust ? 1 : 0) + ",";
+  json += "\"modoExaust\":" + String((int)modoExaust) + ",";
   json += "\"rAr\":" + String(lastReleArCond ? 1 : 0) + ",";
   json += "\"rVentoExt\":0,";
   json += "\"modoAr\":" + String((int)modoAr) + ",";
@@ -612,7 +621,7 @@ void enviarNuvem(unsigned long agora) {
       bool tmpCriado = false;
       File tmp = LittleFS.open("/offline.tmp", "w");
       if (tmp) {
-        tmpCriado = true;
+        bool tmpGravouOk = true;
         char buffer[512];
         while (f.available()) {
           int len = f.readBytesUntil('\n', buffer, sizeof(buffer) - 1);
@@ -621,11 +630,12 @@ void enviarNuvem(unsigned long agora) {
             // Trim /r se houver
             if (len > 0 && buffer[len-1] == '\r') buffer[len-1] = '\0';
             if (strlen(buffer) > 5) {
-              tmp.println(buffer);
+              if (tmp.println(buffer) == 0) tmpGravouOk = false;
             }
           }
         }
         tmp.close();
+        tmpCriado = tmpGravouOk;
       }
       f.close();
 
@@ -945,6 +955,23 @@ void enviarNuvem(unsigned long agora) {
           recalcularMotorImediato = true;
         }
 
+        auto aplicarComandoModoRele = [&](const char* chaveCmd, const char* chaveNvs, const char* nome, ModoRele& alvo) {
+          if (!docRes.containsKey(chaveCmd)) return;
+          int v = docRes[chaveCmd];
+          if (v < 0 || v > 2) return;
+          if ((int)alvo != v) {
+            alvo = (ModoRele)v;
+            prefs.begin("grow", false);
+            prefs.putInt(chaveNvs, v);
+            prefs.end();
+            Serial.printf("📥 COMANDO NUVEM: %s -> %s\n", nome, v == 0 ? "AUTO" : (v == 1 ? "MANUAL ON" : "MANUAL OFF"));
+          }
+          recalcularMotorImediato = true;
+        };
+        aplicarComandoModoRele("comando_umid", "modoUmid", "Umidificador", modoUmid);
+        aplicarComandoModoRele("comando_vento", "modoVento", "Vento Interno", modoVento);
+        aplicarComandoModoRele("comando_exaust", "modoExaust", "Exaustor", modoExaust);
+
         if (recalcularMotorImediato) {
           if (sensorIntOk) {
             executarMotor(agora);
@@ -954,6 +981,12 @@ void enviarNuvem(unsigned long agora) {
             if (modoLuz == LUZ_FORCADA_OFF) releLuz = false;
             if (modoAr == AR_FORCADA_ON) releArCond = true;
             if (modoAr == AR_FORCADA_OFF) releArCond = false;
+            if (modoUmid == RELE_FORCADA_ON) releUmidific = true;
+            if (modoUmid == RELE_FORCADA_OFF) releUmidific = false;
+            if (modoVento == RELE_FORCADA_ON) releVentoInt = true;
+            if (modoVento == RELE_FORCADA_OFF) releVentoInt = false;
+            if (modoExaust == RELE_FORCADA_ON) releExaustExt = true;
+            if (modoExaust == RELE_FORCADA_OFF) releExaustExt = false;
           }
           aplicarReles();
           ultimoEnvioNuvem = 0;  // Dispara atualização imediata com relés já comutados
@@ -1162,10 +1195,13 @@ void atualizarFiltroExt(float tE, float hE) {
 
 void aplicarReles() {
   // A última decisão antes de escrever nos pinos respeita o modo manual.
-  // Proteções térmicas e perda do sensor interno continuam tendo prioridade.
+  // Proteções térmicas e perda do sensor interno continuam tendo prioridade em Luz e Ar.
   releLuz = resolverSaidaManual(releLuz, (int)modoLuz, corteTermicoLuz);
   bool bloqueioAr = !sensorIntOk || atualizarCorteCongela();
   releArCond = resolverSaidaManual(releArCond, (int)modoAr, bloqueioAr);
+  releExaustExt = resolverSaidaManual(releExaustExt, (int)modoExaust, false);
+  releVentoInt = resolverSaidaManual(releVentoInt, (int)modoVento, false);
+  releUmidific = resolverSaidaManual(releUmidific, (int)modoUmid, false);
   unsigned long agora = millis();
   bool alterou = false;
 
@@ -1181,6 +1217,9 @@ void aplicarReles() {
 
   bool corteLuzImediato = (corteTermicoLuz || modoLuz == LUZ_FORCADA_OFF || bypassDwellFase);
   bool corteStandby = (faseAtual == FASE_STANDBY);
+  bool comandoManualUmid = (modoUmid != RELE_AUTO);
+  bool comandoManualVento = (modoVento != RELE_AUTO);
+  bool comandoManualExaust = (modoExaust != RELE_AUTO);
   bool corteUmidImediato = (releExaustExt || corteStandby || faseAtual == FASE_SECAGEM || !sensorIntOk || bypassDwellFase);
 
   // Luz: Bypass do dwell time quando está DESLIGANDO (false), em corte de emergência ou comando manual forçado
@@ -1207,32 +1246,40 @@ void aplicarReles() {
     Serial.printf("💡 ACAO: LUZ %s (Estado salvo na NVS)\n", releLuz ? "LIGADA" : "DESLIGADA");
     alterou = true;
   }
-  if (releUmidific != lastReleUmidific && (corteUmidImediato || corteStandby || !releUmidific || agora - lastSwitchUmid >= MIN_DWELL_RELE_MS)) {
+  if (releUmidific != lastReleUmidific && (corteUmidImediato || corteStandby || comandoManualUmid || !releUmidific || agora - lastSwitchUmid >= MIN_DWELL_RELE_MS)) {
     lastReleUmidific = releUmidific;
     lastSwitchUmid = agora;
     digitalWrite(PIN_RELE_UMIDIFIC, releUmidific ? LOW : HIGH);
-    registrarEventoRele("umidificador", releUmidific,
+    const char* motivoUmid = modoUmid == RELE_FORCADA_ON ? "manual_ligado" :
+      modoUmid == RELE_FORCADA_OFF ? "manual_desligado" :
       !sensorIntOk ? "sensor_interno_indisponivel" : faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" :
       cicloVentilacao.etapa == CICLO_EXAUSTAO ? "prioridade_exaustao" :
-      cicloVentilacao.etapa == CICLO_PAUSA_INTERNA ? "pausa_brisa" : "nevoa_na_brisa");
+      cicloVentilacao.etapa == CICLO_PAUSA_INTERNA ? "pausa_brisa" : "nevoa_na_brisa";
+    registrarEventoRele("umidificador", releUmidific, motivoUmid);
     Serial.printf("💧 ACAO: UMIDIFICADOR %s\n", releUmidific ? "LIGADO" : "DESLIGADO");
     alterou = true;
   }
-  if (releVentoInt != lastReleVento && (corteStandby || !releVentoInt || bypassDwellFase || agora - lastSwitchVento >= MIN_DWELL_RELE_MS)) {
+  if (releVentoInt != lastReleVento && (corteStandby || comandoManualVento || !releVentoInt || bypassDwellFase || agora - lastSwitchVento >= MIN_DWELL_RELE_MS)) {
     lastReleVento = releVentoInt;
     lastSwitchVento = agora;
     digitalWrite(PIN_RELE_VENTO_INT, releVentoInt ? LOW : HIGH);
-    registrarEventoRele("ventilador", releVentoInt, !sensorIntOk ? "sensor_interno_indisponivel" :
-      faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" : "ciclo_ventilacao");
+    const char* motivoVento = modoVento == RELE_FORCADA_ON ? "manual_ligado" :
+      modoVento == RELE_FORCADA_OFF ? "manual_desligado" :
+      !sensorIntOk ? "sensor_interno_indisponivel" :
+      faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" : "ciclo_ventilacao";
+    registrarEventoRele("ventilador", releVentoInt, motivoVento);
     Serial.printf("💨 ACAO: VENTILADOR INT %s\n", releVentoInt ? "LIGADO" : "DESLIGADO");
     alterou = true;
   }
-  if (releExaustExt != lastReleExaust && (corteStandby || !releExaustExt || bypassDwellFase || agora - lastSwitchExaust >= MIN_DWELL_RELE_MS)) {
+  if (releExaustExt != lastReleExaust && (corteStandby || comandoManualExaust || !releExaustExt || bypassDwellFase || agora - lastSwitchExaust >= MIN_DWELL_RELE_MS)) {
     lastReleExaust = releExaustExt;
     lastSwitchExaust = agora;
     digitalWrite(PIN_RELE_EXAUST_EXT, releExaustExt ? LOW : HIGH);
-    registrarEventoRele("exaustor", releExaustExt, !sensorIntOk ? "sensor_interno_indisponivel" :
-      faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" : "ciclo_ventilacao");
+    const char* motivoExaust = modoExaust == RELE_FORCADA_ON ? "manual_ligado" :
+      modoExaust == RELE_FORCADA_OFF ? "manual_desligado" :
+      !sensorIntOk ? "sensor_interno_indisponivel" :
+      faseAtual == FASE_STANDBY || faseAtual == FASE_SECAGEM ? "fase" : "ciclo_ventilacao";
+    registrarEventoRele("exaustor", releExaustExt, motivoExaust);
     Serial.printf("🌪️ ACAO: EXAUSTOR EXT %s\n", releExaustExt ? "LIGADO" : "DESLIGADO");
     alterou = true;
   }
@@ -1697,6 +1744,9 @@ ul{margin:0;padding-left:20px}small,#conexao{color:#cbd5e1}
 <p id="modos">—</p>
 <form data-comando="fase"><label for="fase">Fase</label><select id="fase" name="valor"><option value="0">Standby</option><option value="1">Pinagem</option><option value="2">Frutificação</option><option value="4">Secagem</option></select> <button disabled>Aplicar</button></form>
 <form data-comando="luz"><label for="luz">Luz</label><select id="luz" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
+<form data-comando="umid"><label for="umid">Umidificador</label><select id="umid" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
+<form data-comando="vento"><label for="vento">Vento interno</label><select id="vento" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
+<form data-comando="exaust"><label for="exaust">Exaustor</label><select id="exaust" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
 <form data-comando="ar"><label for="ar">Ar-condicionado</label><select id="ar" name="valor"><option value="0">Auto</option><option value="1">Ligar</option><option value="2">Desligar</option></select> <button disabled>Aplicar</button></form>
 <small>As proteções do equipamento continuam ativas.</small>
 <p id="mensagem" role="status"></p>
@@ -1731,14 +1781,14 @@ function render(d){
   el('conexao').textContent='Painel local · '+(d.wifi?'Roteador conectado':'Sem roteador conectado');
   el('interno').textContent=clima(d.tI,d.uI);
   el('externo').textContent=clima(d.tE,d.uE);
-  el('modos').textContent=fases[d.fase]+' · Luz: '+modos[d.luz]+' · Ar: '+modos[d.ar];
+  el('modos').textContent=fases[d.fase]+' · Luz: '+modos[d.luz]+' · Umid: '+modos[d.umid]+' · Vento: '+modos[d.vento]+' · Exaust: '+modos[d.exaust]+' · Ar: '+modos[d.ar];
   el('relogio').textContent=d.hora||'Sem hora ajustada';
   el('reles').replaceChildren(...['Luz','Umidificador','Ventilador','Exaustor','Ar-condicionado'].map((nome,i)=>{
     const item=document.createElement('li');
     item.textContent=nome+' · '+(d.reles[i]?'Ligado':'Desligado');
     return item;
   }));
-  for(const campo of ['fase','luz','ar']){
+  for(const campo of ['fase','luz','umid','vento','exaust','ar']){
     if(!token) el(campo).value=d[campo];
   }
   token=d.token;
@@ -1801,6 +1851,9 @@ void webStatus() {
   status["wifi"] = WiFi.status() == WL_CONNECTED;
   status["fase"] = (int)faseAtual;
   status["luz"] = (int)modoLuz;
+  status["umid"] = (int)modoUmid;
+  status["vento"] = (int)modoVento;
+  status["exaust"] = (int)modoExaust;
   status["ar"] = (int)modoAr;
   status["tI"] = nullptr;
   status["uI"] = nullptr;
@@ -1873,20 +1926,26 @@ void webApiCmd() {
     prefs.end();
   } else if (comando == "fase" && valor.length() == 1 && faseValida(valor[0] - '0')) {
     setNovaFase((FaseCultivo)(valor[0] - '0'));
-  } else if ((comando == "luz" || comando == "ar") && valor.length() == 1 && valor[0] >= '0' && valor[0] <= '2') {
+  } else if ((comando == "luz" || comando == "ar" || comando == "umid" || comando == "vento" || comando == "exaust") && valor.length() == 1 && valor[0] >= '0' && valor[0] <= '2') {
     int modo = valor[0] - '0';
-    bool mudou = comando == "luz" ? (int)modoLuz != modo : (int)modoAr != modo;
-    if (mudou) {
-      prefs.begin("grow", false);
-      if (comando == "luz") {
-        modoLuz = (ModoLuz)modo;
-        prefs.putInt("modoLuz", modo);
-      } else {
-        modoAr = (ModoAr)modo;
-        prefs.putInt("modoAr", modo);
-      }
-      prefs.end();
+    prefs.begin("grow", false);
+    if (comando == "luz" && (int)modoLuz != modo) {
+      modoLuz = (ModoLuz)modo;
+      prefs.putInt("modoLuz", modo);
+    } else if (comando == "ar" && (int)modoAr != modo) {
+      modoAr = (ModoAr)modo;
+      prefs.putInt("modoAr", modo);
+    } else if (comando == "umid" && (int)modoUmid != modo) {
+      modoUmid = (ModoRele)modo;
+      prefs.putInt("modoUmid", modo);
+    } else if (comando == "vento" && (int)modoVento != modo) {
+      modoVento = (ModoRele)modo;
+      prefs.putInt("modoVento", modo);
+    } else if (comando == "exaust" && (int)modoExaust != modo) {
+      modoExaust = (ModoRele)modo;
+      prefs.putInt("modoExaust", modo);
     }
+    prefs.end();
   } else {
     server.send(400, "text/plain; charset=utf-8", "Comando inválido.");
     return;
@@ -1936,6 +1995,12 @@ void setup() {
   modoLuz = (modoSalvo >= 0 && modoSalvo <= 2) ? (ModoLuz)modoSalvo : LUZ_AUTO;
   int modoArSalvo = prefs.getInt("modoAr", (int)AR_AUTO);
   modoAr = (modoArSalvo >= 0 && modoArSalvo <= 2) ? (ModoAr)modoArSalvo : AR_AUTO;
+  int modoUmidSalvo = prefs.getInt("modoUmid", (int)RELE_AUTO);
+  modoUmid = (modoUmidSalvo >= 0 && modoUmidSalvo <= 2) ? (ModoRele)modoUmidSalvo : RELE_AUTO;
+  int modoVentoSalvo = prefs.getInt("modoVento", (int)RELE_AUTO);
+  modoVento = (modoVentoSalvo >= 0 && modoVentoSalvo <= 2) ? (ModoRele)modoVentoSalvo : RELE_AUTO;
+  int modoExaustSalvo = prefs.getInt("modoExaust", (int)RELE_AUTO);
+  modoExaust = (modoExaustSalvo >= 0 && modoExaustSalvo <= 2) ? (ModoRele)modoExaustSalvo : RELE_AUTO;
   inicioFaseTempo = prefs.getUInt("inicio", 0);
   fwAtual = prefs.getUInt("fw_ver", 0);
   bool luzSalvaNVS = prefs.getBool("r_luz", false);

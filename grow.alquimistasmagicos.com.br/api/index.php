@@ -278,6 +278,9 @@ if ($method === 'POST') {
                 if (isset($ultimoStatusRow['board'])) escreverSeMudou($pDir . '/board_model.txt', (string)$ultimoStatusRow['board']);
                 if (isset($ultimoStatusRow['canRollback'])) escreverSeMudou($pDir . '/can_rollback.txt', (string)(int)$ultimoStatusRow['canRollback']);
                 if (isset($ultimoStatusRow['modoLuz'])) escreverSeMudou($pDir . '/modo_luz.txt', (string)(int)$ultimoStatusRow['modoLuz']);
+                if (isset($ultimoStatusRow['modoUmid'])) escreverSeMudou($pDir . '/modo_umid.txt', (string)(int)$ultimoStatusRow['modoUmid']);
+                if (isset($ultimoStatusRow['modoVento'])) escreverSeMudou($pDir . '/modo_vento.txt', (string)(int)$ultimoStatusRow['modoVento']);
+                if (isset($ultimoStatusRow['modoExaust'])) escreverSeMudou($pDir . '/modo_exaust.txt', (string)(int)$ultimoStatusRow['modoExaust']);
                 if (isset($ultimoStatusRow['modoAr'])) escreverSeMudou($pDir . '/modo_ar.txt', (string)(int)$ultimoStatusRow['modoAr']);
                 if (isset($ultimoStatusRow['modoVentoExt'])) escreverSeMudou($pDir . '/modo_vento_ext.txt', (string)(int)$ultimoStatusRow['modoVentoExt']);
                 if (isset($ultimoStatusRow['otaError'])) {
@@ -366,6 +369,9 @@ if ($method === 'POST') {
     if ($cmd) {
         if (isset($cmd['fase'])) $resposta['comando_fase'] = $cmd['fase'];
         if (isset($cmd['luz'])) $resposta['comando_luz'] = $cmd['luz'];
+        if (isset($cmd['umid'])) $resposta['comando_umid'] = $cmd['umid'];
+        if (isset($cmd['vento'])) $resposta['comando_vento'] = $cmd['vento'];
+        if (isset($cmd['exaust'])) $resposta['comando_exaust'] = $cmd['exaust'];
         if (isset($cmd['ar'])) $resposta['comando_ar'] = $cmd['ar'];
         if (isset($cmd['vento_ext'])) $resposta['comando_vento_ext'] = $cmd['vento_ext'];
         if (isset($cmd['ota'])) $resposta['comando_ota'] = 1;
@@ -477,9 +483,15 @@ elseif ($method === 'GET') {
     $rows = array_reverse($rows);
     if (count($rows) > 0) {
         $modoLuzAtual = file_exists(__DIR__ . '/modo_luz.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_luz.txt')) : 0;
+        $modoUmidAtual = file_exists(__DIR__ . '/modo_umid.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_umid.txt')) : 0;
+        $modoVentoAtual = file_exists(__DIR__ . '/modo_vento.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_vento.txt')) : 0;
+        $modoExaustAtual = file_exists(__DIR__ . '/modo_exaust.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_exaust.txt')) : 0;
         $modoArAtual = file_exists(__DIR__ . '/modo_ar.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_ar.txt')) : 0;
         $modoVentoExtAtual = file_exists(__DIR__ . '/modo_vento_ext.txt') ? (int)trim(file_get_contents(__DIR__ . '/modo_vento_ext.txt')) : 0;
         $rows[count($rows) - 1]['modo_luz'] = $modoLuzAtual;
+        $rows[count($rows) - 1]['modo_umid'] = $modoUmidAtual;
+        $rows[count($rows) - 1]['modo_vento'] = $modoVentoAtual;
+        $rows[count($rows) - 1]['modo_exaust'] = $modoExaustAtual;
         $rows[count($rows) - 1]['modo_ar'] = $modoArAtual;
         $rows[count($rows) - 1]['modo_vento_ext'] = $modoVentoExtAtual;
     }

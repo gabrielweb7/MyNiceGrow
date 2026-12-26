@@ -88,6 +88,9 @@ foreach ([__DIR__ . '/../.git', __DIR__ . '/../../.git'] as $gitDir) {
 }
 
 $modoLuz = (int)lerTxtStatus("modo_luz.txt", "0");
+$modoUmid = (int)lerTxtStatus("modo_umid.txt", "0");
+$modoVento = (int)lerTxtStatus("modo_vento.txt", "0");
+$modoExaust = (int)lerTxtStatus("modo_exaust.txt", "0");
 $modoAr = (int)lerTxtStatus("modo_ar.txt", "0");
 $modoVentoExt = (int)lerTxtStatus("modo_vento_ext.txt", "0");
 $vFirmware = lerTxtStatus("vFirmware.txt", "--");
@@ -101,6 +104,9 @@ echo json_encode([
     "error" => $fwError,
     "gitHash" => $gitHash,
     "modoLuz" => $modoLuz,
+    "modoUmid" => $modoUmid,
+    "modoVento" => $modoVento,
+    "modoExaust" => $modoExaust,
     "modoAr" => $modoAr,
     "modoVentoExt" => $modoVentoExt,
     "vFirmware" => $vFirmware,

@@ -71,6 +71,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cmd['ar'] = $a;
         }
     }
+    foreach (['umid', 'vento', 'exaust'] as $chaveRele) {
+        if (isset($_POST[$chaveRele])) {
+            $m = (int)$_POST[$chaveRele]; // 0: AUTO, 1: ON, 2: OFF
+            if (in_array($m, [0, 1, 2], true)) {
+                $cmd[$chaveRele] = $m;
+            }
+        }
+    }
     if (isset($_POST['vento_ext'])) {
         $ve = (int)$_POST['vento_ext']; // 0: AUTO, 1: ON, 2: OFF
         if (in_array($ve, [0, 1, 2], true)) {

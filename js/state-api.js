@@ -5,8 +5,14 @@ let chartUmid = null, chartTemp = null, chartReles = null;
 let limitAtual = 1440;
 
 let luzState = 0; // 0=AUTO, 1=ON, 2=OFF
+let umidState = 0;
+let ventoState = 0;
+let exaustState = 0;
 let arState = 0;
 let luzPendenteTempo = 0;
+let umidPendenteTempo = 0;
+let ventoPendenteTempo = 0;
+let exaustPendenteTempo = 0;
 let arPendenteTempo = 0;
 let fasePendenteTempo = 0;
 let fasePendenteAlvo = null;
@@ -336,74 +342,44 @@ function setRele(id, statusId, estadoRele) {
     const el = document.getElementById(id);
     const st = document.getElementById(statusId);
     if (!el || !st) return;
-    const isLuz = (id === 'releLuz');
-    const isAr = (id === 'releAr');
     const isOn = (estadoRele === 1 || estadoRele === true || estadoRele === '1');
-
-    if (isLuz) {
-        el.style.setProperty('--rele-color', '#eab308');
-        if (luzState === 1) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'MANUAL ON';
-            st.className = 'rele-badge bg-yellow-500/25 text-yellow-200 border border-yellow-400/40';
-        } else if (luzState === 2) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-manual-off rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'MANUAL OFF';
-            st.className = 'rele-badge bg-rose-500/15 text-rose-300 border border-rose-500/35';
-        } else if (isOn) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'AUTO · ON';
-            st.className = 'rele-badge bg-yellow-500/20 text-yellow-200 border border-yellow-400/30';
-        } else {
-            el.className = 'rele-tile rele-tile-interactive rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'AUTO · OFF';
-            st.className = 'rele-badge bg-slate-800/90 text-slate-400 border border-slate-700/70';
-        }
-        return;
-    }
-
-    if (isAr) {
-        el.style.setProperty('--rele-color', '#22d3ee');
-        if (arState === 1) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'MANUAL ON';
-            st.className = 'rele-badge bg-cyan-500/25 text-cyan-200 border border-cyan-400/40';
-        } else if (arState === 2) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-manual-off rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'MANUAL OFF';
-            st.className = 'rele-badge bg-rose-500/15 text-rose-300 border border-rose-500/35';
-        } else if (isOn) {
-            el.className = 'rele-tile rele-tile-interactive rele-tile-on rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'AUTO · ON';
-            st.className = 'rele-badge bg-cyan-500/20 text-cyan-200 border border-cyan-400/30';
-        } else {
-            el.className = 'rele-tile rele-tile-interactive rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
-            st.textContent = 'AUTO · OFF';
-            st.className = 'rele-badge bg-slate-800/90 text-slate-400 border border-slate-700/70';
-        }
-        return;
-    }
-
-    const corMapa = {
-        releUmid: '#38bdf8',
-        releVento: '#34d399',
-        releExaust: '#a78bfa'
+    const cfgMapa = {
+        releLuz:    { cor: '#eab308', modo: luzState,    onCls: 'bg-yellow-500/20 text-yellow-200 border border-yellow-400/30',  manCls: 'bg-yellow-500/25 text-yellow-200 border border-yellow-400/40' },
+        releUmid:   { cor: '#38bdf8', modo: umidState,   onCls: 'bg-sky-500/20 text-sky-200 border border-sky-400/30',        manCls: 'bg-sky-500/25 text-sky-200 border border-sky-400/40' },
+        releVento:  { cor: '#34d399', modo: ventoState,  onCls: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30', manCls: 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40' },
+        releExaust: { cor: '#a78bfa', modo: exaustState, onCls: 'bg-violet-500/20 text-violet-200 border border-violet-400/30', manCls: 'bg-violet-500/25 text-violet-200 border border-violet-400/40' },
+        releAr:     { cor: '#22d3ee', modo: arState,     onCls: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30',     manCls: 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40' }
     };
-    const badgeMapa = {
-        releUmid: 'bg-sky-500/20 text-sky-200 border border-sky-400/30',
-        releVento: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30',
-        releExaust: 'bg-violet-500/20 text-violet-200 border border-violet-400/30'
-    };
-    el.style.setProperty('--rele-color', corMapa[id] || '#10b981');
-    if (isOn) {
-        el.className = 'rele-tile rele-tile-on rounded-xl p-3 text-left';
-        st.textContent = 'ON';
-        st.className = 'rele-badge ' + (badgeMapa[id] || 'bg-emerald-500/20 text-emerald-200');
+    const cfg = cfgMapa[id] || { cor: '#10b981', modo: 0, onCls: 'bg-emerald-500/20 text-emerald-200', manCls: 'bg-emerald-500/25 text-emerald-200' };
+    el.style.setProperty('--rele-color', cfg.cor);
+
+    const baseCls = 'rele-tile rele-tile-interactive rounded-xl p-3 text-left cursor-pointer focus:outline-none select-none';
+    if (cfg.modo === 1) {
+        el.className = `${baseCls} rele-tile-on`;
+        st.textContent = 'MANUAL ON';
+        st.className = `rele-badge ${cfg.manCls}`;
+    } else if (cfg.modo === 2) {
+        el.className = `${baseCls} rele-tile-manual-off`;
+        st.textContent = 'MANUAL OFF';
+        st.className = 'rele-badge bg-rose-500/15 text-rose-300 border border-rose-500/35';
+    } else if (isOn) {
+        el.className = `${baseCls} rele-tile-on`;
+        st.textContent = 'AUTO · ON';
+        st.className = `rele-badge ${cfg.onCls}`;
     } else {
-        el.className = 'rele-tile rounded-xl p-3 text-left opacity-80';
-        st.textContent = 'OFF';
-        st.className = 'rele-badge bg-slate-800/90 text-slate-500 border border-slate-700/60';
+        el.className = baseCls;
+        st.textContent = 'AUTO · OFF';
+        st.className = 'rele-badge bg-slate-800/90 text-slate-400 border border-slate-700/70';
     }
+    if (typeof atualizarBadgeModoManual === 'function') atualizarBadgeModoManual();
+}
+
+function atualizarBadgeModoManual() {
+    const badge = document.getElementById('badgeReleManual');
+    if (!badge) return;
+    const qtd = [luzState, umidState, ventoState, exaustState, arState].filter(v => v === 1 || v === 2).length;
+    badge.classList.toggle('hidden', qtd === 0);
+    if (qtd > 0) badge.textContent = qtd === 1 ? '1 relé em modo manual' : `${qtd} relés em modo manual`;
 }
 
 function atualizarCoresDinamicas(ti, ui, te, faseOpt) {

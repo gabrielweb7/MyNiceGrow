@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.1.0';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -43,7 +43,7 @@ async function carregarDados(limit, forcarCompleto = false) {
         const precisaCompleto = forcarCompleto || !temHistorico || (agoraReq - (window.ultimoFetchCompletoTs || 0) >= 45000);
         const limitFetch = precisaCompleto ? limit : 1;
 
-        const isPendenteFw = (Date.now() - luzPendenteTempo < 25000) || (Date.now() - arPendenteTempo < 25000) || (Date.now() - fasePendenteTempo < 25000);
+        const isPendenteFw = (Date.now() - luzPendenteTempo < 25000) || (Date.now() - umidPendenteTempo < 25000) || (Date.now() - ventoPendenteTempo < 25000) || (Date.now() - exaustPendenteTempo < 25000) || (Date.now() - arPendenteTempo < 25000) || (Date.now() - fasePendenteTempo < 25000);
         const precisaFw = forcarCompleto || isPendenteFw || !window.vFirmware || (agoraReq - ultimoFetchFwTs >= 30000);
 
         const promises = [fetchComTimeout(`api/index.php?limit=${limitFetch}&nocache=${agoraReq}`, {}, 8000)];
@@ -65,6 +65,9 @@ async function carregarDados(limit, forcarCompleto = false) {
             window.boardModel = fwData.board || 'ESP32-C3';
             window.canRollback = fwData.canRollback || 0;
             if (fwData.modoLuz !== undefined) window.modoLuzNuvem = parseInt(fwData.modoLuz, 10);
+            if (fwData.modoUmid !== undefined) window.modoUmidNuvem = parseInt(fwData.modoUmid, 10);
+            if (fwData.modoVento !== undefined) window.modoVentoNuvem = parseInt(fwData.modoVento, 10);
+            if (fwData.modoExaust !== undefined) window.modoExaustNuvem = parseInt(fwData.modoExaust, 10);
             if (fwData.modoAr !== undefined) window.modoArNuvem = parseInt(fwData.modoAr, 10);
 
             const txtVer = document.getElementById('txtGitHash');
@@ -185,45 +188,41 @@ async function carregarDados(limit, forcarCompleto = false) {
         document.getElementById('minMaxTemp').textContent = `Mín ${minT === Infinity ? '--' : minT.toFixed(1)}° · Máx ${maxT === -Infinity ? '--' : maxT.toFixed(1)}°${metaTxt}`;
         document.getElementById('minMaxHum').textContent = `Mín ${minH === Infinity ? '--' : minH.toFixed(0)}% · Máx ${maxH === -Infinity ? '--' : maxH.toFixed(0)}%`;
 
-        // Sincronização Luz / Ar
-        if (luzPendenteTempo === 0 || agoraTime - luzPendenteTempo > 20000) {
-            if (window.modoLuzNuvem !== undefined && Number.isFinite(window.modoLuzNuvem)) luzState = window.modoLuzNuvem;
-            else if (ultimo.modo_luz !== undefined) {
-                const ml = parseInt(ultimo.modo_luz, 10);
-                if (Number.isFinite(ml)) luzState = ml;
+        // Sincronização dos 5 relés (Luz, Umid, Vento, Exaust, Ar)
+        const sincronizarModo = (pendTempo, modoNuvem, campoJson, setState, onSync) => {
+            if (pendTempo === 0 || agoraTime - pendTempo > 20000) {
+                if (modoNuvem !== undefined && Number.isFinite(modoNuvem)) setState(modoNuvem);
+                else if (ultimo[campoJson] !== undefined) {
+                    const mv = parseInt(ultimo[campoJson], 10);
+                    if (Number.isFinite(mv)) setState(mv);
+                }
+                if (onSync) onSync();
             }
-            atualizarBotoesLuz(luzState);
-        }
-        if (arPendenteTempo === 0 || agoraTime - arPendenteTempo > 20000) {
-            if (window.modoArNuvem !== undefined && Number.isFinite(window.modoArNuvem)) arState = window.modoArNuvem;
-            else if (ultimo.modo_ar !== undefined) {
-                const ma = parseInt(ultimo.modo_ar, 10);
-                if (Number.isFinite(ma)) arState = ma;
-            }
-            atualizarBotoesAr(arState);
-        }
+        };
+        sincronizarModo(luzPendenteTempo, window.modoLuzNuvem, 'modo_luz', v => { luzState = v; }, () => atualizarBotoesLuz(luzState));
+        sincronizarModo(umidPendenteTempo, window.modoUmidNuvem, 'modo_umid', v => { umidState = v; });
+        sincronizarModo(ventoPendenteTempo, window.modoVentoNuvem, 'modo_vento', v => { ventoState = v; });
+        sincronizarModo(exaustPendenteTempo, window.modoExaustNuvem, 'modo_exaust', v => { exaustState = v; });
+        sincronizarModo(arPendenteTempo, window.modoArNuvem, 'modo_ar', v => { arState = v; }, () => atualizarBotoesAr(arState));
 
-        if (luzPendenteTempo > 0) {
-            if ((luzState === 1 && parseInt(ultimo.rele_luz, 10) === 1) ||
-                (luzState === 2 && parseInt(ultimo.rele_luz, 10) === 0) ||
-                (luzState === 0 && window.modoLuzNuvem === 0)) {
-                luzPendenteTempo = 0;
-                atualizarBotoesLuz(luzState);
+        const confirmarPendente = (pendTempo, modo, modoNuvem, releCampo, limpar, onOk) => {
+            if (pendTempo <= 0) return;
+            const rVal = parseInt(ultimo[releCampo] || 0, 10);
+            if ((modo === 1 && rVal === 1) || (modo === 2 && rVal === 0) || (modo === 0 && modoNuvem === 0)) {
+                limpar();
+                if (onOk) onOk();
             }
-        }
-        if (arPendenteTempo > 0) {
-            if ((arState === 1 && parseInt(ultimo.rele_ar, 10) === 1) ||
-                (arState === 2 && parseInt(ultimo.rele_ar, 10) === 0) ||
-                (arState === 0 && window.modoArNuvem === 0)) {
-                arPendenteTempo = 0;
-                atualizarBotoesAr(arState);
-            }
-        }
+        };
+        confirmarPendente(luzPendenteTempo, luzState, window.modoLuzNuvem, 'rele_luz', () => { luzPendenteTempo = 0; }, () => atualizarBotoesLuz(luzState));
+        confirmarPendente(umidPendenteTempo, umidState, window.modoUmidNuvem, 'rele_umid', () => { umidPendenteTempo = 0; });
+        confirmarPendente(ventoPendenteTempo, ventoState, window.modoVentoNuvem, 'rele_vento', () => { ventoPendenteTempo = 0; });
+        confirmarPendente(exaustPendenteTempo, exaustState, window.modoExaustNuvem, 'rele_exaust', () => { exaustPendenteTempo = 0; });
+        confirmarPendente(arPendenteTempo, arState, window.modoArNuvem, 'rele_ar', () => { arPendenteTempo = 0; }, () => atualizarBotoesAr(arState));
 
         if (agoraTime - luzPendenteTempo > 20000 || luzPendenteTempo === 0) setRele('releLuz', 'releLuzStatus', parseInt(ultimo.rele_luz, 10));
-        setRele('releUmid', 'releUmidStatus', parseInt(ultimo.rele_umid, 10));
-        setRele('releVento', 'releVentoStatus', parseInt(ultimo.rele_vento, 10));
-        setRele('releExaust', 'releExaustStatus', parseInt(ultimo.rele_exaust, 10));
+        if (agoraTime - umidPendenteTempo > 20000 || umidPendenteTempo === 0) setRele('releUmid', 'releUmidStatus', parseInt(ultimo.rele_umid, 10));
+        if (agoraTime - ventoPendenteTempo > 20000 || ventoPendenteTempo === 0) setRele('releVento', 'releVentoStatus', parseInt(ultimo.rele_vento, 10));
+        if (agoraTime - exaustPendenteTempo > 20000 || exaustPendenteTempo === 0) setRele('releExaust', 'releExaustStatus', parseInt(ultimo.rele_exaust, 10));
         if (agoraTime - arPendenteTempo > 20000 || arPendenteTempo === 0) setRele('releAr', 'releArStatus', parseInt(ultimo.rele_ar || 0, 10));
 
         atualizarStatusProtocolos(ultimo);
@@ -233,7 +232,7 @@ async function carregarDados(limit, forcarCompleto = false) {
         calcularResumoAtividades(data);
 
         const cfgHash = configClima ? JSON.stringify(configClima) : '';
-        const chaveDados = `${ultimo.id}_${ultimo.timestamp}_${ultimo.fase}_${ultimo.rele_luz}_${ultimo.rele_umid}_${ultimo.rele_vento}_${ultimo.rele_exaust}_${ultimo.rele_ar}_${data.length}_${limit}_${arState}_${luzState}_${cfgHash}`;
+        const chaveDados = `${ultimo.id}_${ultimo.timestamp}_${ultimo.fase}_${ultimo.rele_luz}_${ultimo.rele_umid}_${ultimo.rele_vento}_${ultimo.rele_exaust}_${ultimo.rele_ar}_${data.length}_${limit}_${arState}_${luzState}_${umidState}_${ventoState}_${exaustState}_${cfgHash}`;
         if (window.ultimoCacheGrafico === chaveDados) return;
 
         calcularTempoReles(data);
@@ -349,7 +348,7 @@ async function loopDados(forceDelay = null) {
     if (loopTimeout) { clearTimeout(loopTimeout); loopTimeout = null; }
     await carregarDados(limitAtual);
     if (myGen !== loopGen) return;
-    const isPendente = (Date.now() - luzPendenteTempo < 25000) || (Date.now() - arPendenteTempo < 25000) || (Date.now() - fasePendenteTempo < 25000);
+    const isPendente = (Date.now() - luzPendenteTempo < 25000) || (Date.now() - umidPendenteTempo < 25000) || (Date.now() - ventoPendenteTempo < 25000) || (Date.now() - exaustPendenteTempo < 25000) || (Date.now() - arPendenteTempo < 25000) || (Date.now() - fasePendenteTempo < 25000);
     const delay = forceDelay || (isPendente ? 1200 : (document.hidden ? 30000 : 3000));
     if (loopTimeout) clearTimeout(loopTimeout);
     loopTimeout = setTimeout(() => loopDados(), delay);
