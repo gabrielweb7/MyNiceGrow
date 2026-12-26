@@ -552,6 +552,7 @@ async function alterarModoReleGenerico({ param, nome, getState, setState, setPen
     setPend(Date.now());
     const ult = window.ultimoRegistroRecebido;
     setRele(releId, statusId, prox === 1 ? 1 : (prox === 2 ? 0 : (ult ? parseInt(ult[field] || 0, 10) : 0)));
+    document.getElementById(releId)?.classList.add('rele-tile-pending');
     const st = document.getElementById(statusId);
     if (st) st.textContent = prox === 1 ? 'MANUAL ON...' : (prox === 2 ? 'MANUAL OFF...' : 'AUTO...');
     if (await enviarComando({ [param]: prox })) {
@@ -562,6 +563,7 @@ async function alterarModoReleGenerico({ param, nome, getState, setState, setPen
         setState(prev);
         setPend(0);
         setRele(releId, statusId, ult ? parseInt(ult[field] || 0, 10) : 0);
+        document.getElementById(releId)?.classList.remove('rele-tile-pending');
     }
 }
 
@@ -599,6 +601,7 @@ async function mudarAr(modoDesejado = null) {
     arState = proxAr;
     arPendenteTempo = Date.now();
     setRele('releAr', 'releArStatus', proxAr === 1 ? 1 : (proxAr === 2 ? 0 : (window.ultimoRegistroRecebido ? parseInt(window.ultimoRegistroRecebido.rele_ar || 0, 10) : 0)));
+    document.getElementById('releAr')?.classList.add('rele-tile-pending');
     const ra = document.getElementById('releArStatus');
     if (ra) ra.textContent = proxAr === 1 ? 'MANUAL ON...' : (proxAr === 2 ? 'MANUAL OFF...' : 'AUTO...');
     atualizarDadosViewConfig();
@@ -611,6 +614,7 @@ async function mudarAr(modoDesejado = null) {
         arState = prevAr;
         arPendenteTempo = 0;
         setRele('releAr', 'releArStatus', window.ultimoRegistroRecebido ? parseInt(window.ultimoRegistroRecebido.rele_ar || 0, 10) : 0);
+        document.getElementById('releAr')?.classList.remove('rele-tile-pending');
         atualizarDadosViewConfig();
     }
 }
@@ -627,6 +631,7 @@ async function mudarLuz(modoDesejado = null) {
     luzState = proxLuz;
     luzPendenteTempo = Date.now();
     setRele('releLuz', 'releLuzStatus', proxLuz === 1 ? 1 : (proxLuz === 2 ? 0 : (window.ultimoRegistroRecebido ? parseInt(window.ultimoRegistroRecebido.rele_luz || 0, 10) : 0)));
+    document.getElementById('releLuz')?.classList.add('rele-tile-pending');
     const rl = document.getElementById('releLuzStatus');
     if (rl) rl.textContent = proxLuz === 1 ? 'MANUAL ON...' : (proxLuz === 2 ? 'MANUAL OFF...' : 'AUTO...');
     atualizarDadosViewConfig();
@@ -639,6 +644,7 @@ async function mudarLuz(modoDesejado = null) {
         luzState = prevLuz;
         luzPendenteTempo = 0;
         setRele('releLuz', 'releLuzStatus', window.ultimoRegistroRecebido ? parseInt(window.ultimoRegistroRecebido.rele_luz || 0, 10) : 0);
+        document.getElementById('releLuz')?.classList.remove('rele-tile-pending');
         atualizarDadosViewConfig();
     }
 }

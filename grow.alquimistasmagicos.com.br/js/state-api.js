@@ -31,16 +31,32 @@ function mostrarToast(mensagem, tipo = 'info', duracaoMs = 3800) {
         document.body.appendChild(container);
     }
     const toast = document.createElement('div');
+    const ico = document.createElement('span');
+    ico.className = 'toast-ico';
     const txt = document.createElement('span');
-    toast.appendChild(txt);
+    toast.append(ico, txt);
     container.appendChild(toast);
 
     let timerHide = null;
     let timerRm = null;
-    const aplicarVisual = (msg, t) => {
+    const renderIco = (t, emEspera) => {
+        if (emEspera) {
+            ico.innerHTML = '<span class="toast-spinner" aria-hidden="true"></span>';
+        } else if (t === 'ok') {
+            ico.innerHTML = '<svg class="toast-pop w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+        } else if (t === 'error') {
+            ico.innerHTML = '<svg class="toast-pop w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>';
+        } else if (t === 'warn') {
+            ico.innerHTML = '<svg class="toast-pop w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>';
+        } else {
+            ico.innerHTML = '<svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 22a10 10 0 100-20 10 10 0 000 20z"/></svg>';
+        }
+    };
+    const aplicarVisual = (msg, t, ms) => {
         const clsTipo = t === 'ok' ? 'grow-toast-ok' : (t === 'warn' ? 'grow-toast-warn' : (t === 'error' ? 'grow-toast-error' : ''));
         toast.className = `grow-toast ${clsTipo}`;
         toast.style.opacity = '1';
+        renderIco(t, ms === 0);
         txt.textContent = String(msg);
     };
     const agendarFechar = (ms) => {
@@ -54,12 +70,12 @@ function mostrarToast(mensagem, tipo = 'info', duracaoMs = 3800) {
             }, ms);
         }
     };
-    aplicarVisual(mensagem, tipo);
+    aplicarVisual(mensagem, tipo, duracaoMs);
     agendarFechar(duracaoMs);
 
     return {
         update(novaMsg, novoTipo = 'ok', novoDuracaoMs = 3200) {
-            aplicarVisual(novaMsg, novoTipo);
+            aplicarVisual(novaMsg, novoTipo, novoDuracaoMs);
             agendarFechar(novoDuracaoMs);
         },
         close() {

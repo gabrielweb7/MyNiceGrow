@@ -1,5 +1,5 @@
 ﻿/* ========================================================
-   GROW ESP32 — DESIGN SYSTEM & SEMANTIC THEME (v2.0.2)
+   GROW ESP32 — DESIGN SYSTEM & SEMANTIC THEME (v2.2.0)
    1 cor = 1 grandeza física em todo o ecossistema
    ======================================================== */
 :root {
@@ -317,6 +317,170 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
         transition-duration: 0.01ms !important;
     }
 }
+
+/* ========================================================
+   SPLASH LOADER (AVATAR DO GNOMO) & MICRO-ANIMAÇÕES PRO
+   ======================================================== */
+#growSplash {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+    background: radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.14), transparent 44%),
+                radial-gradient(circle at 50% 56%, rgba(34, 211, 238, 0.08), transparent 48%),
+                #070b12;
+    transition: opacity 0.42s ease, transform 0.42s ease;
+}
+#growSplash.splash-out {
+    opacity: 0;
+    transform: scale(1.03);
+    pointer-events: none;
+}
+.splash-gnome-wrap {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 112px;
+    height: 112px;
+}
+.splash-gnome-wrap::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.28), rgba(34, 211, 238, 0.10) 55%, transparent 72%);
+    animation: splashHalo 2.2s ease-in-out infinite;
+}
+.splash-gnome {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+    filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.48));
+    animation: gnomeFloat 2.1s ease-in-out infinite;
+}
+.splash-title {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #f8fafc;
+}
+.splash-sub {
+    font-size: 0.72rem;
+    color: #94a3b8;
+    margin-top: -0.65rem;
+}
+.splash-bar {
+    width: 132px;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+    position: relative;
+}
+.splash-bar::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 48%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #10b981, #22d3ee);
+    animation: splashSlide 1.15s ease-in-out infinite;
+}
+@keyframes gnomeFloat {
+    0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+    50% { transform: translateY(-7px) rotate(1.5deg); }
+}
+@keyframes splashHalo {
+    0%, 100% { transform: scale(0.95); opacity: 0.72; }
+    50% { transform: scale(1.08); opacity: 1; }
+}
+@keyframes splashSlide {
+    0% { left: -50%; }
+    100% { left: 105%; }
+}
+
+/* Micro-interação do gnomo no header */
+#headerLogoBtn img {
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+}
+#headerLogoBtn:hover img { transform: rotate(-6deg) scale(1.08); }
+#headerLogoBtn:active img { transform: scale(0.94); }
+#headerLogoBtn.logo-online img { filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.32)); }
+
+/* Botão atualizar girando */
+.is-refreshing svg { animation: releSpin 0.85s linear infinite; }
+
+/* Ícones vivos dos 5 relés (ativam SOMENTE quando ON) */
+#releExaust.rele-tile-on .rele-icon-wrap svg { animation: releSpin 1.9s linear infinite; transform-origin: center; }
+#releAr.rele-tile-on .rele-icon-wrap svg { animation: releSpin 5.5s linear infinite; transform-origin: center; }
+#releVento.rele-tile-on .rele-icon-wrap svg { animation: releVentoDrift 1.6s ease-in-out infinite; }
+#releUmid.rele-tile-on .rele-icon-wrap svg { animation: releUmidBreathe 2.1s ease-in-out infinite; }
+#releLuz.rele-tile-on .rele-icon-wrap svg { animation: releLuzGlow 2.4s ease-in-out infinite; }
+@keyframes releSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+@keyframes releVentoDrift {
+    0%, 100% { transform: translateX(-1.5px); }
+    50% { transform: translateX(2px); }
+}
+@keyframes releUmidBreathe {
+    0%, 100% { transform: translateY(0) scale(1); opacity: 0.92; }
+    50% { transform: translateY(-1.5px) scale(1.08); opacity: 1; }
+}
+@keyframes releLuzGlow {
+    0%, 100% { filter: drop-shadow(0 0 2px rgba(234, 179, 8, 0.35)); }
+    50% { filter: drop-shadow(0 0 7px rgba(250, 204, 21, 0.72)); }
+}
+
+/* Borda pulsante enquanto o relé aguarda eco da placa */
+.rele-tile-pending {
+    border-style: dashed !important;
+    animation: pendingPulse 1.2s ease-in-out infinite;
+}
+@keyframes pendingPulse {
+    0%, 100% { border-color: rgba(245, 158, 11, 0.85); }
+    50% { border-color: rgba(245, 158, 11, 0.28); }
+}
+
+/* Flash discreto no valor KPI quando a leitura muda */
+.kpi-flash { animation: kpiFlash 0.55s ease-out; }
+@keyframes kpiFlash {
+    0% { opacity: 0.55; transform: translateY(-2px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+/* Ícones animados dentro dos toasts (spinner -> check verde pop) */
+.toast-ico {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+    display: inline-grid;
+    place-items: center;
+}
+.toast-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    border: 2px solid rgba(245, 158, 11, 0.28);
+    border-top-color: #fbbf24;
+    animation: releSpin 0.75s linear infinite;
+}
+.toast-pop { animation: toastPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes toastPop {
+    0% { transform: scale(0.45); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* Abertura suave de <details> */
+details[open] > *:not(summary) { animation: fadeIn 0.22s ease-out; }
 
 * { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 767px) {

@@ -1,7 +1,38 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.1.5';
+const APP_VERSION = '2.2.0';
+const _splashStartTs = Date.now();
+let _splashFechado = false;
+
+function fecharSplashInicial(textoFinal = null) {
+    if (_splashFechado) return;
+    _splashFechado = true;
+    const splash = document.getElementById('growSplash');
+    if (!splash) return;
+    const sub = document.getElementById('splashStatusText');
+    if (textoFinal && sub) sub.textContent = textoFinal;
+    const espera = Math.max(0, 380 - (Date.now() - _splashStartTs));
+    setTimeout(() => {
+        splash.classList.add('splash-out');
+        setTimeout(() => splash.remove(), 450);
+    }, espera);
+}
+setTimeout(() => fecharSplashInicial(), 2600);
+
+function animarMudancaKpi(id, novoTexto) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.textContent !== novoTexto) {
+        const tinhaValor = el.textContent && el.textContent !== '--' && el.textContent !== '-- °C' && el.textContent !== '-- %';
+        el.textContent = novoTexto;
+        if (tinhaValor) {
+            el.classList.remove('kpi-flash');
+            void el.offsetWidth;
+            el.classList.add('kpi-flash');
+        }
+    }
+}
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -37,6 +68,8 @@ let ultimaConsultaPainel = 0;
 
 async function carregarDados(limit, forcarCompleto = false) {
     const consultaAtual = ++ultimaConsultaPainel;
+    const btnRef = forcarCompleto ? document.getElementById('btnRefreshHeader') : null;
+    if (btnRef) btnRef.classList.add('is-refreshing');
     try {
         const agoraReq = Date.now();
         const temHistorico = Array.isArray(window.dadosTelemetriaAtuais) && window.dadosTelemetriaAtuais.length > 5;
@@ -86,6 +119,7 @@ async function carregarDados(limit, forcarCompleto = false) {
         if (rawData.length === 0) {
             document.getElementById('statusText').textContent = 'Sem dados';
             document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-amber-500 pulse-dot';
+            fecharSplashInicial();
             return;
         }
 
@@ -110,14 +144,17 @@ async function carregarDados(limit, forcarCompleto = false) {
         const tsAbsoluto = ultimo.unix_ts ? (ultimo.unix_ts * 1000) : new Date(ultimo.timestamp.replace(' ', 'T')).getTime();
         const diffMinutos = Math.max(0, Math.round((Date.now() - tsAbsoluto) / 60000));
 
+        const logoBtn = document.getElementById('headerLogoBtn');
         if (Number.isFinite(tsAbsoluto) && tsAbsoluto <= Date.now() + 60000 && diffMinutos <= 3) {
             document.getElementById('statusText').textContent = 'Online';
             document.getElementById('statusText').className = 'text-emerald-300 font-semibold';
             document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-emerald-400';
+            if (logoBtn) logoBtn.classList.add('logo-online');
         } else {
             document.getElementById('statusText').textContent = `Offline (${diffMinutos}m)`;
             document.getElementById('statusText').className = 'text-rose-400 font-semibold';
             document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-rose-500 pulse-dot';
+            if (logoBtn) logoBtn.classList.remove('logo-online');
         }
 
         // --- KPI CARDS ---
@@ -128,9 +165,10 @@ async function carregarDados(limit, forcarCompleto = false) {
         const offsetTe = Number.isFinite(window.tempExtOffset) ? window.tempExtOffset : -0.2;
         const teCorrigida = Number.isFinite(te) ? te + offsetTe : NaN;
 
-        document.getElementById('valTi').textContent = Number.isFinite(ti) ? `${ti.toFixed(1)} °C` : '-- °C';
-        document.getElementById('valUi').textContent = Number.isFinite(ui) ? `${ui.toFixed(1)} %` : '-- %';
-        document.getElementById('valTe').textContent = Number.isFinite(teCorrigida) ? `${teCorrigida.toFixed(1)} °C` : '-- °C';
+        animarMudancaKpi('valTi', Number.isFinite(ti) ? `${ti.toFixed(1)} °C` : '-- °C');
+        animarMudancaKpi('valUi', Number.isFinite(ui) ? `${ui.toFixed(1)} %` : '-- %');
+        animarMudancaKpi('valTe', Number.isFinite(teCorrigida) ? `${teCorrigida.toFixed(1)} °C` : '-- °C');
+        fecharSplashInicial('Estufa conectada!');
         const cardTe = document.getElementById('cardTe');
         if (cardTe) {
             cardTe.title = Number.isFinite(te)
@@ -232,6 +270,16 @@ async function carregarDados(limit, forcarCompleto = false) {
         if (agoraTime - ventoPendenteTempo > 20000 || ventoPendenteTempo === 0) setRele('releVento', 'releVentoStatus', parseInt(ultimo.rele_vento, 10));
         if (agoraTime - exaustPendenteTempo > 20000 || exaustPendenteTempo === 0) setRele('releExaust', 'releExaustStatus', parseInt(ultimo.rele_exaust, 10));
         if (agoraTime - arPendenteTempo > 20000 || arPendenteTempo === 0) setRele('releAr', 'releArStatus', parseInt(ultimo.rele_ar || 0, 10));
+
+        const setPendCls = (id, pend) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('rele-tile-pending', pend > 0 && (agoraTime - pend <= 20000));
+        };
+        setPendCls('releLuz', luzPendenteTempo);
+        setPendCls('releUmid', umidPendenteTempo);
+        setPendCls('releVento', ventoPendenteTempo);
+        setPendCls('releExaust', exaustPendenteTempo);
+        setPendCls('releAr', arPendenteTempo);
 
         atualizarStatusProtocolos(ultimo);
         window.ultimoRegistroRecebido = ultimo;
@@ -348,6 +396,9 @@ async function carregarDados(limit, forcarCompleto = false) {
         console.error('Erro ao carregar dados:', err);
         document.getElementById('statusText').textContent = 'Erro';
         document.getElementById('dotColor').className = 'w-2 h-2 rounded-full bg-rose-500 pulse-dot';
+        fecharSplashInicial();
+    } finally {
+        if (btnRef) btnRef.classList.remove('is-refreshing');
     }
 }
 
