@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -205,19 +205,18 @@ async function carregarDados(limit, forcarCompleto = false) {
         sincronizarModo(exaustPendenteTempo, window.modoExaustNuvem, 'modo_exaust', v => { exaustState = v; });
         sincronizarModo(arPendenteTempo, window.modoArNuvem, 'modo_ar', v => { arState = v; }, () => atualizarBotoesAr(arState));
 
-        const confirmarPendente = (pendTempo, modo, modoNuvem, releCampo, limpar, onOk) => {
+        const confirmarPendente = (pendTempo, modo, modoNuvem, limpar, onOk) => {
             if (pendTempo <= 0) return;
-            const rVal = parseInt(ultimo[releCampo] || 0, 10);
-            if ((modo === 1 && rVal === 1) || (modo === 2 && rVal === 0) || (modo === 0 && modoNuvem === 0)) {
+            if (Number.isFinite(modoNuvem) && modoNuvem === modo) {
                 limpar();
                 if (onOk) onOk();
             }
         };
-        confirmarPendente(luzPendenteTempo, luzState, window.modoLuzNuvem, 'rele_luz', () => { luzPendenteTempo = 0; }, () => atualizarBotoesLuz(luzState));
-        confirmarPendente(umidPendenteTempo, umidState, window.modoUmidNuvem, 'rele_umid', () => { umidPendenteTempo = 0; });
-        confirmarPendente(ventoPendenteTempo, ventoState, window.modoVentoNuvem, 'rele_vento', () => { ventoPendenteTempo = 0; });
-        confirmarPendente(exaustPendenteTempo, exaustState, window.modoExaustNuvem, 'rele_exaust', () => { exaustPendenteTempo = 0; });
-        confirmarPendente(arPendenteTempo, arState, window.modoArNuvem, 'rele_ar', () => { arPendenteTempo = 0; }, () => atualizarBotoesAr(arState));
+        confirmarPendente(luzPendenteTempo, luzState, window.modoLuzNuvem, () => { luzPendenteTempo = 0; }, () => atualizarBotoesLuz(luzState));
+        confirmarPendente(umidPendenteTempo, umidState, window.modoUmidNuvem, () => { umidPendenteTempo = 0; });
+        confirmarPendente(ventoPendenteTempo, ventoState, window.modoVentoNuvem, () => { ventoPendenteTempo = 0; });
+        confirmarPendente(exaustPendenteTempo, exaustState, window.modoExaustNuvem, () => { exaustPendenteTempo = 0; });
+        confirmarPendente(arPendenteTempo, arState, window.modoArNuvem, () => { arPendenteTempo = 0; }, () => atualizarBotoesAr(arState));
 
         if (agoraTime - luzPendenteTempo > 20000 || luzPendenteTempo === 0) setRele('releLuz', 'releLuzStatus', parseInt(ultimo.rele_luz, 10));
         if (agoraTime - umidPendenteTempo > 20000 || umidPendenteTempo === 0) setRele('releUmid', 'releUmidStatus', parseInt(ultimo.rele_umid, 10));

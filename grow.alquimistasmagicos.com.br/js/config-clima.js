@@ -482,6 +482,11 @@ async function ciclarExaust() { await mudarExaust((exaustState + 1) % 3); }
 async function ciclarAr() { await mudarAr((arState + 1) % 3); }
 
 async function alterarModoReleGenerico({ param, nome, getState, setState, setPend, releId, statusId, field }, modoDesejado = null) {
+    const numFw = parseInt((window.vFirmware || '').replace(/\D/g, ''), 10) || 0;
+    if (numFw > 0 && numFw < 477) {
+        mostrarToast(`Atualize a placa para v477 (Configurações → OTA) para usar modo manual em ${nome}.`, 'warn', 5000);
+        return;
+    }
     const prev = getState();
     const prox = (modoDesejado !== null) ? modoDesejado : ((prev + 1) % 3);
     setState(prox);
