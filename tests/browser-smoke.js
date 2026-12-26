@@ -62,13 +62,13 @@ const server = http.createServer((req, res) => {
         return res.end('{}');
     }
     const name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
-    const allowed = name === 'index.html' || /^(js|css)\/[\w./-]+$/.test(name);
+    const allowed = name === 'index.html' || /^(js|css|img)\/[\w./-]+$/.test(name);
     const file = path.resolve(root, name);
     if (!allowed || !file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
         res.writeHead(404); return res.end();
     }
     const ext = path.extname(file);
-    res.setHeader('Content-Type', ({'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css'})[ext] || 'application/octet-stream');
+    res.setHeader('Content-Type', ({'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.png':'image/png'})[ext] || 'application/octet-stream');
     let content = fs.readFileSync(file);
     if (name === 'index.html') content = content.toString().replace('<head>', '<head>' + probe);
     res.end(content);
