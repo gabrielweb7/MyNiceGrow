@@ -1,4 +1,4 @@
-# 🍄 Grow do Txai — Sistema Inteligente de Automação IoT (v2.1.2 / FW v478)
+# 🍄 Grow Esp32 — Sistema Inteligente de Automação IoT (v2.1.2 / FW v478)
 
 [![Release v2.1.2](https://img.shields.io/badge/Release-v2.1.2%20(FW%20v478)-gold?style=for-the-badge&logo=target)](https://github.com/gabrielweb7/MyNiceGrow)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32--C3%20%2F%20ESP32--S3%20Dual--Board-brightgreen?style=for-the-badge&logo=espressif)](https://www.espressif.com/)
@@ -97,7 +97,7 @@ Para gerar o binário de produção de forma rápida e precisa sem depender de c
 ---
 
 ## 🧙‍♂️ Créditos & Licença
-Desenvolvido por **Gabriel da Luz** ([@gabrielweb7](https://github.com/gabrielweb7)) para o **Grow do Txai** por **Alquimistas Mágicos**.  
+Desenvolvido por **Gabriel da Luz** ([@gabrielweb7](https://github.com/gabrielweb7)) para o **Grow Esp32** por **Alquimistas Mágicos**.  
 Distribuído sob licença **MIT**. Sinta-se livre para usar, estudar e evoluir a automação micológica! 🍄✨
 
 ---
@@ -436,5 +436,5 @@ Instale através de **Ferramentas > Gerenciar Bibliotecas** (*Ctrl + Shift + I*)
 
 ## 🧙‍♂️ Créditos & Licença
 
-Desenvolvido por **Gabriel da Luz** ([@gabrielweb7](https://github.com/gabrielweb7)) para o **Grow do Txai** por **Alquimistas Mágicos**.  
+Desenvolvido por **Gabriel da Luz** ([@gabrielweb7](https://github.com/gabrielweb7)) para o **Grow Esp32** por **Alquimistas Mágicos**.  
 Distribuído sob licença **MIT**. Sinta-se livre para usar, estudar e evoluir a automação micológica! 🍄✨
