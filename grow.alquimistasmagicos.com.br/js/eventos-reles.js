@@ -113,6 +113,7 @@
     if (typeof module !== 'undefined' && module.exports) module.exports = { nomeMotivo, configuracaoConfirmada };
     if (typeof document === 'undefined') return;
     root.atualizarConfirmacaoPlaca = atualizarConfirmacaoPlaca;
+    root.configuracaoConfirmada = configuracaoConfirmada;
     root.consultarEventosReles = consultarEventos;
 
     document.addEventListener('DOMContentLoaded', () => {

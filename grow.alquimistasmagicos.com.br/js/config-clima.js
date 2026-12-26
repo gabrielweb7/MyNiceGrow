@@ -328,16 +328,49 @@ async function salvarFormClima() {
 
     if (await enviarComando({ config: JSON.stringify(configClima) })) {
         sincronizarOffsetExternoUi();
-        let sensorConfirmado = false;
+        let alvoVer = 0;
+        let jaConfirmada = false;
         try {
             const resposta = await fetchComTimeout('api/index.php?get_config=1&nocache=' + Date.now(), {}, 8000);
             if (resposta.ok) {
                 const salvo = await resposta.json();
-                sensorConfirmado = salvo.config_clima?.hvac?.sensorAr === sensorArVal;
+                alvoVer = Number(salvo.cfg_ver) || 0;
                 if (typeof atualizarConfirmacaoPlaca === 'function') atualizarConfirmacaoPlaca(salvo);
+                jaConfirmada = typeof configuracaoConfirmada === 'function' && configuracaoConfirmada(salvo);
             }
-        } catch (e) { console.warn('Não foi possível confirmar a configuração.', e); }
-        mostrarToast(sensorConfirmado ? 'Salvo no servidor. Aguardando placa confirmar.' : 'Salvo, mas confirmação pendente.', sensorConfirmado ? 'ok' : 'warn');
+        } catch (e) { console.warn('Não foi possível consultar a confirmação.', e); }
+
+        if (window.cfgConfirmPollTimer) { clearInterval(window.cfgConfirmPollTimer); window.cfgConfirmPollTimer = null; }
+        if (jaConfirmada) {
+            finalizarToastPendente('config', 'Configuração salva e confirmada pela placa!', 'ok', 3500);
+        } else {
+            definirToastPendente('config', 'Salvo no servidor. Aguardando placa confirmar...', 'warn');
+            let tentativas = 0;
+            window.cfgConfirmPollTimer = setInterval(async () => {
+                tentativas++;
+                try {
+                    const r = await fetchComTimeout('api/index.php?get_config=1&nocache=' + Date.now(), {}, 5000);
+                    if (r.ok) {
+                        const d = await r.json();
+                        if (typeof atualizarConfirmacaoPlaca === 'function') atualizarConfirmacaoPlaca(d);
+                        const ok = typeof configuracaoConfirmada === 'function'
+                            ? configuracaoConfirmada(d)
+                            : (!!d.placa_aplicada && alvoVer > 0 && Number(d.placa_aplicada.cfg_ver) === alvoVer);
+                        if (ok) {
+                            clearInterval(window.cfgConfirmPollTimer);
+                            window.cfgConfirmPollTimer = null;
+                            finalizarToastPendente('config', 'Configuração confirmada pela placa!', 'ok', 3500);
+                            return;
+                        }
+                    }
+                } catch (e) {}
+                if (tentativas >= 16) {
+                    clearInterval(window.cfgConfirmPollTimer);
+                    window.cfgConfirmPollTimer = null;
+                    finalizarToastPendente('config', 'Salvo no servidor, mas a placa ainda não confirmou.', 'warn', 5000);
+                }
+            }, 1500);
+        }
         setTimeout(async () => {
             await fetchConfigClima();
             if (typeof limitAtual !== 'undefined') carregarDados(limitAtual, true);
@@ -455,7 +488,7 @@ async function mudarFase(f) {
 
     const ok = await enviarComando({ fase: f });
     if (ok) {
-        mostrarToast(`Fase alterada para ${mapaReverso[f] || f}.`, 'ok');
+        definirToastPendente('fase', `Fase ${mapaReverso[f] || f}: aguardando placa confirmar...`, 'warn');
         setTimeout(() => loopDados(1200), 600);
     } else {
         fasePendenteTempo = 0;
@@ -496,7 +529,8 @@ async function alterarModoReleGenerico({ param, nome, getState, setState, setPen
     const st = document.getElementById(statusId);
     if (st) st.textContent = prox === 1 ? 'MANUAL ON...' : (prox === 2 ? 'MANUAL OFF...' : 'AUTO...');
     if (await enviarComando({ [param]: prox })) {
-        mostrarToast(`Modo de ${nome} enviado à placa.`, 'ok');
+        const lbl = prox === 1 ? 'MANUAL ON' : (prox === 2 ? 'MANUAL OFF' : 'AUTO');
+        definirToastPendente(param, `${nome}: enviando ${lbl}...`, 'warn');
         setTimeout(() => loopDados(1200), 600);
     } else {
         setState(prev);
@@ -507,21 +541,21 @@ async function alterarModoReleGenerico({ param, nome, getState, setState, setPen
 
 async function mudarUmid(modoDesejado = null) {
     await alterarModoReleGenerico({
-        param: 'umid', nome: 'umidificador', field: 'rele_umid',
+        param: 'umid', nome: 'Umidificador', field: 'rele_umid',
         releId: 'releUmid', statusId: 'releUmidStatus',
         getState: () => umidState, setState: v => { umidState = v; }, setPend: v => { umidPendenteTempo = v; }
     }, modoDesejado);
 }
 async function mudarVento(modoDesejado = null) {
     await alterarModoReleGenerico({
-        param: 'vento', nome: 'vento interno', field: 'rele_vento',
+        param: 'vento', nome: 'Vento interno', field: 'rele_vento',
         releId: 'releVento', statusId: 'releVentoStatus',
         getState: () => ventoState, setState: v => { ventoState = v; }, setPend: v => { ventoPendenteTempo = v; }
     }, modoDesejado);
 }
 async function mudarExaust(modoDesejado = null) {
     await alterarModoReleGenerico({
-        param: 'exaust', nome: 'exaustor', field: 'rele_exaust',
+        param: 'exaust', nome: 'Exaustor', field: 'rele_exaust',
         releId: 'releExaust', statusId: 'releExaustStatus',
         getState: () => exaustState, setState: v => { exaustState = v; }, setPend: v => { exaustPendenteTempo = v; }
     }, modoDesejado);
@@ -544,7 +578,8 @@ async function mudarAr(modoDesejado = null) {
     atualizarDadosViewConfig();
 
     if (await enviarComando({ ar: proxAr })) {
-        mostrarToast('Modo do AC enviado à placa.', 'ok');
+        const lbl = proxAr === 1 ? 'MANUAL ON' : (proxAr === 2 ? 'MANUAL OFF' : 'AUTO');
+        definirToastPendente('ar', `AC: enviando ${lbl}...`, 'warn');
         setTimeout(() => loopDados(1200), 600);
     } else {
         arState = prevAr;
@@ -571,7 +606,8 @@ async function mudarLuz(modoDesejado = null) {
     atualizarDadosViewConfig();
 
     if (await enviarComando({ luz: proxLuz })) {
-        mostrarToast('Modo da luz enviado à placa.', 'ok');
+        const lbl = proxLuz === 1 ? 'MANUAL ON' : (proxLuz === 2 ? 'MANUAL OFF' : 'AUTO');
+        definirToastPendente('luz', `Luz: enviando ${lbl}...`, 'warn');
         setTimeout(() => loopDados(1200), 600);
     } else {
         luzState = prevLuz;

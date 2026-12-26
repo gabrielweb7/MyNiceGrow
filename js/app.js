@@ -1,7 +1,7 @@
 // ========================================================
 // APLICAÇÃO PRINCIPAL: SINCRONIZAÇÃO EM TEMPO REAL & KPIs
 // ========================================================
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.4';
 
 function atualizarIdadeTelemetria() {
     const registro = window.ultimoRegistroRecebido;
@@ -159,10 +159,15 @@ async function carregarDados(limit, forcarCompleto = false) {
 
         const agoraTime = Date.now();
         if (fasePendenteAlvo && ultimo.fase === fasePendenteAlvo) {
+            const fConfirmada = fasePendenteAlvo;
             fasePendenteTempo = 0;
             fasePendenteAlvo = null;
+            finalizarToastPendente('fase', `Fase ${fConfirmada} confirmada pela placa!`, 'ok', 3200);
         }
         if (agoraTime - fasePendenteTempo > 25000) {
+            if (fasePendenteAlvo && window.toastPendentes && window.toastPendentes.fase) {
+                finalizarToastPendente('fase', 'Placa ainda não confirmou a troca de fase.', 'warn', 4500);
+            }
             const fStr = ultimo.fase || '--';
             const elFase = document.getElementById('valFase');
             if (elFase) elFase.textContent = fStr;
@@ -205,18 +210,22 @@ async function carregarDados(limit, forcarCompleto = false) {
         sincronizarModo(exaustPendenteTempo, window.modoExaustNuvem, 'modo_exaust', v => { exaustState = v; });
         sincronizarModo(arPendenteTempo, window.modoArNuvem, 'modo_ar', v => { arState = v; }, () => atualizarBotoesAr(arState));
 
-        const confirmarPendente = (pendTempo, modo, modoNuvem, limpar, onOk) => {
+        const confirmarPendente = (chave, nome, pendTempo, modo, modoNuvem, limpar, onOk) => {
             if (pendTempo <= 0) return;
             if (Number.isFinite(modoNuvem) && modoNuvem === modo) {
                 limpar();
                 if (onOk) onOk();
+                const lbl = modo === 1 ? 'MANUAL ON' : (modo === 2 ? 'MANUAL OFF' : 'AUTO');
+                finalizarToastPendente(chave, `${nome}: ${lbl} confirmado pela placa!`, 'ok', 3000);
+            } else if (agoraTime - pendTempo > 20000 && window.toastPendentes && window.toastPendentes[chave]) {
+                finalizarToastPendente(chave, `${nome}: placa ainda não confirmou.`, 'warn', 4500);
             }
         };
-        confirmarPendente(luzPendenteTempo, luzState, window.modoLuzNuvem, () => { luzPendenteTempo = 0; }, () => atualizarBotoesLuz(luzState));
-        confirmarPendente(umidPendenteTempo, umidState, window.modoUmidNuvem, () => { umidPendenteTempo = 0; });
-        confirmarPendente(ventoPendenteTempo, ventoState, window.modoVentoNuvem, () => { ventoPendenteTempo = 0; });
-        confirmarPendente(exaustPendenteTempo, exaustState, window.modoExaustNuvem, () => { exaustPendenteTempo = 0; });
-        confirmarPendente(arPendenteTempo, arState, window.modoArNuvem, () => { arPendenteTempo = 0; }, () => atualizarBotoesAr(arState));
+        confirmarPendente('luz', 'Luz', luzPendenteTempo, luzState, window.modoLuzNuvem, () => { luzPendenteTempo = 0; }, () => atualizarBotoesLuz(luzState));
+        confirmarPendente('umid', 'Umidificador', umidPendenteTempo, umidState, window.modoUmidNuvem, () => { umidPendenteTempo = 0; });
+        confirmarPendente('vento', 'Vento interno', ventoPendenteTempo, ventoState, window.modoVentoNuvem, () => { ventoPendenteTempo = 0; });
+        confirmarPendente('exaust', 'Exaustor', exaustPendenteTempo, exaustState, window.modoExaustNuvem, () => { exaustPendenteTempo = 0; });
+        confirmarPendente('ar', 'AC', arPendenteTempo, arState, window.modoArNuvem, () => { arPendenteTempo = 0; }, () => atualizarBotoesAr(arState));
 
         if (agoraTime - luzPendenteTempo > 20000 || luzPendenteTempo === 0) setRele('releLuz', 'releLuzStatus', parseInt(ultimo.rele_luz, 10));
         if (agoraTime - umidPendenteTempo > 20000 || umidPendenteTempo === 0) setRele('releUmid', 'releUmidStatus', parseInt(ultimo.rele_umid, 10));

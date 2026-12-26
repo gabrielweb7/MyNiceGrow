@@ -21,6 +21,8 @@ let loopGen = 0;
 let ultimoFetchFwTs = 0;
 
 // --- Sistema de Toasts e Modais internos (substitui alert/confirm/prompt) ---
+window.toastPendentes = {};
+
 function mostrarToast(mensagem, tipo = 'info', duracaoMs = 3800) {
     let container = document.getElementById('growToastContainer');
     if (!container) {
@@ -29,17 +31,56 @@ function mostrarToast(mensagem, tipo = 'info', duracaoMs = 3800) {
         document.body.appendChild(container);
     }
     const toast = document.createElement('div');
-    const clsTipo = tipo === 'ok' ? 'grow-toast-ok' : (tipo === 'warn' ? 'grow-toast-warn' : (tipo === 'error' ? 'grow-toast-error' : ''));
-    toast.className = `grow-toast ${clsTipo}`;
     const txt = document.createElement('span');
-    txt.textContent = String(mensagem);
     toast.appendChild(txt);
     container.appendChild(toast);
-    setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => toast.remove(), 260);
-    }, duracaoMs);
+
+    let timerHide = null;
+    let timerRm = null;
+    const aplicarVisual = (msg, t) => {
+        const clsTipo = t === 'ok' ? 'grow-toast-ok' : (t === 'warn' ? 'grow-toast-warn' : (t === 'error' ? 'grow-toast-error' : ''));
+        toast.className = `grow-toast ${clsTipo}`;
+        toast.style.opacity = '1';
+        txt.textContent = String(msg);
+    };
+    const agendarFechar = (ms) => {
+        if (timerHide) { clearTimeout(timerHide); timerHide = null; }
+        if (timerRm) { clearTimeout(timerRm); timerRm = null; }
+        if (ms > 0) {
+            timerHide = setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                timerRm = setTimeout(() => toast.remove(), 260);
+            }, ms);
+        }
+    };
+    aplicarVisual(mensagem, tipo);
+    agendarFechar(duracaoMs);
+
+    return {
+        update(novaMsg, novoTipo = 'ok', novoDuracaoMs = 3200) {
+            aplicarVisual(novaMsg, novoTipo);
+            agendarFechar(novoDuracaoMs);
+        },
+        close() {
+            if (timerHide) clearTimeout(timerHide);
+            if (timerRm) clearTimeout(timerRm);
+            toast.remove();
+        }
+    };
+}
+
+function definirToastPendente(chave, mensagem, tipo = 'warn') {
+    const anterior = window.toastPendentes[chave];
+    if (anterior) anterior.close();
+    window.toastPendentes[chave] = mostrarToast(mensagem, tipo, 0);
+}
+
+function finalizarToastPendente(chave, mensagem, tipo = 'ok', duracaoMs = 3200) {
+    const atual = window.toastPendentes[chave];
+    delete window.toastPendentes[chave];
+    if (atual) atual.update(mensagem, tipo, duracaoMs);
+    else mostrarToast(mensagem, tipo, duracaoMs);
 }
 
 function confirmarModal(titulo, mensagem, textoConfirmar = 'Confirmar', destrutivo = false) {
